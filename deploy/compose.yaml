@@ -22,7 +22,7 @@ services:
         max-size: "8m"
         max-file: "3"
     healthcheck:
-      test: ["CMD","node","-e","fetch('http://127.0.0.1:4317/health',{headers:{host:'tool.allinonecr7.com'}}).then(async r=>process.exit(r.ok && (await r.json()).ok ? 0 : 1)).catch(()=>process.exit(1))"]
+      test: ["CMD","node","-e","require('node:http').get({host:'127.0.0.1',port:4317,path:'/health',headers:{Host:'tool.allinonecr7.com'}},r=>{let b='';r.on('data',x=>b+=x);r.on('end',()=>process.exit(r.statusCode===200 && JSON.parse(b).ok===true ? 0 : 1))}).on('error',()=>process.exit(1))"]
       interval: 20s
       start_period: 10s
       timeout: 5s
