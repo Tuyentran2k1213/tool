@@ -1,0 +1,40 @@
+{
+  "name": "kenh-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "bench:operations": "node scripts/bench-operations.mjs",
+    "backup": "node scripts/backup.mjs create",
+    "backup:verify": "node scripts/backup.mjs verify",
+    "restore": "node scripts/backup.mjs restore",
+    "init": "node init.mjs",
+    "start": "node backend/main.mjs",
+    "test": "node --test test/*.test.mjs",
+    "build:web": "npm --prefix frontend run build",
+    "build:agent": "node agent/build.mjs",
+    "build": "npm run build:web && npm run build:agent",
+    "test:go": "node scripts/check-go.mjs",
+    "test:web": "npm --prefix frontend test",
+    "lint": "eslint backend scripts init.mjs test \"media-worker/*.mjs\" --max-warnings=0 && npm --prefix frontend run lint",
+    "lint:architecture": "node scripts/check-boundaries.mjs && depcruise --config .dependency-cruiser.cjs backend frontend/src",
+    "lint:dup": "jscpd --config .jscpd.json backend frontend/src agent",
+    "check": "npm run lint && npm run lint:architecture && npm run lint:dup && npm test && npm run test:go && npm run test:web && npm run build:web"
+  },
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "ipaddr.js": "^2.5.0",
+    "saxes": "^6.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "dependency-cruiser": "^16.10.4",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
+    "jscpd": "^4.3.0",
+    "prettier": "^3.10.1"
+  }
+}

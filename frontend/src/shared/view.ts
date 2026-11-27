@@ -1,0 +1,7 @@
+export type SettingsPage = 'accounts' | 'styles' | 'members' | 'configs' | 'devices' | 'rules'
+export type Page = 'calendar' | 'library' | 'operations' | 'automation' | SettingsPage
+export const contentPages: Page[] = ['calendar', 'library', 'automation', 'operations', 'rules']
+export const managementPages: Page[] = ['accounts', 'styles', 'devices', 'members', 'configs']
+export const pages = [...contentPages, ...managementPages]
+export const roleKey = (role?: string) =>
+  role === 'owner' ? 'owner' : role === 'admin' ? 'admin' : 'editor'

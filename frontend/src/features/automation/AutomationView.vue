@@ -1,0 +1,287 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { request, type State, type Session } from '../../api'
+import { t } from '../../i18n/vi'
+import { automationText as m } from '../../i18n/automation'
+import { UI } from '../../limits'
+import UiButton from '../../shared/UiButton.vue'
+import UiEmpty from '../../shared/UiEmpty.vue'
+import UiItem from '../../shared/UiItem.vue'
+import UiDialog from '../../shared/UiDialog.vue'
+import SourceForm from './SourceForm.vue'
+import ProviderForm from './ProviderForm.vue'
+import RecipeForm from './RecipeForm.vue'
+import RunReview from './RunReview.vue'
+import {
+  emptyAutomation,
+  dateOrBlank,
+  type Source,
+  type Recipe,
+  type Run,
+  type Provider,
+  type AutomationState,
+} from './model'
+const props = defineProps<{ state: State; session: Session }>()
+type Tab = 'recipes' | 'sources' | 'providers' | 'runs'
+type Modal =
+  | { kind: 'source'; source?: Source }
+  | { kind: 'recipe'; recipe?: Recipe }
+  | { kind: 'provider'; provider: Provider }
+  | { kind: 'run'; run: Run }
+  | { kind: 'execute'; recipe: Recipe }
+const tab = ref<Tab>('recipes'),
+  modal = ref<Modal | null>(null),
+  notice = ref('')
+const scope = computed(() => ['workspace', props.session.workspace!.id, props.session.user!.id])
+const cache = useQueryClient()
+const query = useQuery({
+  queryKey: computed(() => [...scope.value, 'automation']),
+  queryFn: ({ signal }) => request<AutomationState>('automation', undefined, undefined, signal),
+  refetchInterval: UI.refreshDeviceMs,
+  retry: false,
+})
+const data = computed(() => ({ ...emptyAutomation, ...query.data.value })),
+  admin = computed(() => ['owner', 'admin'].includes(props.session.workspace?.role || ''))
+async function saved(message: string = t.saveOk) {
+  modal.value = null
+  notice.value = message
+  await cache.invalidateQueries({ queryKey: scope.value })
+}
+const run = useMutation({
+  mutationFn: (id: string) => request('automation/run', { id }),
+  onSuccess: () => {
+    tab.value = 'runs'
+    return saved(m.queued)
+  },
+})
+function addSource() {
+  tab.value = 'sources'
+  modal.value = { kind: 'source' }
+}
+function execute(recipe: Recipe) {
+  run.reset()
+  modal.value = { kind: 'execute', recipe }
+}
+function useTab(p: Tab) {
+  tab.value = p
+  notice.value = ''
+  modal.value = null
+}
+const configFor = (id: string) => data.value.aiConfigs.find((c) => c.provider === id)
+const title = computed(() => {
+  const s = modal.value
+  if (!s) return ''
+  if (s.kind === 'source') return s.source?.name || m.newSource
+  if (s.kind === 'recipe') return s.recipe?.name || m.newRecipe
+  if (s.kind === 'provider') return m.providerConfig + ' · ' + s.provider.name
+  if (s.kind === 'execute') return m.runTitle
+  return s.run.title || m.details
+})
+const statusText = (key: string) => m.statuses[key as keyof typeof m.statuses] || key
+const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.name || id
+</script>
+<template>
+  <header class="page-head">
+    <div>
+      <h1>{{ m.title }}</h1>
+      <p>{{ m.intro }}</p>
+    </div>
+    <div class="actions">
+      <UiButton :disabled="query.isFetching.value" @click="query.refetch()">{{
+        m.refresh
+      }}</UiButton><UiButton
+        v-if="admin && tab === 'recipes'"
+        :disabled="!query.data.value"
+        icon="plus"
+        primary
+        @click="modal = { kind: 'recipe' }"
+        >{{ m.newRecipe }}</UiButton
+      ><UiButton
+        v-if="admin && tab === 'sources'"
+        :disabled="!query.data.value"
+        icon="plus"
+        primary
+        @click="modal = { kind: 'source' }"
+        >{{ m.newSource }}</UiButton
+      >
+    </div>
+  </header>
+  <div class="filters auto-tabs">
+    <div class="seg" role="group" :aria-label="m.title">
+      <button
+        v-for="p in ['recipes', 'sources', 'providers', 'runs'] as const"
+        :key="p"
+        :aria-pressed="p === tab"
+        :class="{ active: p === tab }"
+        @click="useTab(p)"
+      >
+        {{ m[p] }}
+      </button>
+    </div>
+  </div>
+  <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+  <p v-if="query.isPending.value" role="status">{{ t.loading }}</p>
+  <p v-else-if="query.error.value" role="alert" class="form-error">{{ query.error.value.message }}</p>
+  <template v-else>
+    <section v-if="tab === 'sources'" class="panel">
+      <UiEmpty
+        v-if="!data.sources.length"
+        icon="library"
+        :title="m.noSources"
+        :desc="m.noSourcesHint"
+      /><UiItem
+        v-for="s in data.sources"
+        :key="s.id"
+        icon="library"
+        :title="s.name"
+        :meta="(data.sourceTypes.find((a) => a.id === s.type)?.label || s.type) + ' · ' + s.locator"
+        ><UiButton v-if="admin" @click="modal = { kind: 'source', source: s }">{{
+          m.configure
+        }}</UiButton></UiItem
+      >
+    </section>
+    <section v-if="tab === 'providers'" class="panel">
+      <UiEmpty v-if="!data.aiProviders.length" icon="configs" :title="m.noProviders" /><UiItem
+        v-for="p in data.aiProviders"
+        :key="p.id"
+        icon="configs"
+        :title="p.name"
+        :meta="
+          (data.aiConfigs.find((c) => c.provider === p.id)?.model || m.noKeys) +
+          ' · ' +
+          (p.local ? m.localAI : m.needsKey)
+        "
+        ><small v-if="data.aiConfigs.some((c) => c.provider === p.id)"
+          >{{ m.used }} · {{ data.aiConfigs.find((c) => c.provider === p.id)?.usedToday || 0 }} /
+          {{ configFor(p.id)?.limit
+          }}<template v-if="configFor(p.id)?.inputTokens !== undefined"
+            ><br />{{ m.inputTokens }} · {{ configFor(p.id)?.inputTokens }} / {{ m.outputTokens }} ·
+            {{ configFor(p.id)?.outputTokens || 0 }}</template
+          ></small
+        ><UiButton v-if="admin" @click="modal = { kind: 'provider', provider: p }">{{
+          m.configure
+        }}</UiButton></UiItem
+      >
+    </section>
+    <section v-if="tab === 'recipes'" class="panel">
+      <UiEmpty
+        v-if="!data.recipes.length"
+        icon="automation"
+        :title="m.noRecipes"
+        :desc="m.noRecipesHint"
+        ><UiButton v-if="admin && !data.sources.length" @click="addSource">{{
+          m.newSource
+        }}</UiButton></UiEmpty
+      ><UiItem
+        v-for="r in data.recipes"
+        :key="r.id"
+        icon="automation"
+        :title="r.name"
+        :meta="
+          [
+            data.sources.find((s) => s.id === r.sourceId)?.name,
+            r.frequency === 'daily' ? m.daily + ' ' + r.time : r.intervalMinutes + ' ' + m.minutesUnit,
+            r.approval === 'auto' ? m.auto : m.review,
+            r.enabled && r.nextAt ? m.nextRun + ' ' + dateOrBlank(r.nextAt) : '',
+            r.lastDetail,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        "
+        ><span class="pill" :class="{ good: r.enabled }">{{
+          r.enabled ? m.enabledLabel : m.disabledLabel
+        }}</span
+        ><template v-if="admin"
+          ><UiButton @click="modal = { kind: 'recipe', recipe: r }">{{ t.edit }}</UiButton
+          ><UiButton @click="execute(r)">{{ m.run }}</UiButton></template
+        ></UiItem
+      >
+    </section>
+    <template v-if="tab === 'runs'"
+      ><section class="panel">
+        <UiEmpty v-if="!data.runs.length" icon="clock" :title="m.noRuns" :desc="m.noRunsHint" /><UiItem
+          v-for="x in data.runs"
+          :key="x.id"
+          icon="file"
+          :title="x.title || recipeName(x.recipeId)"
+          :meta="
+            [recipeName(x.recipeId), dateOrBlank(x.createdAt), x.detail].filter(Boolean).join(' · ')
+          "
+          ><span
+            class="pill"
+            :class="{
+              warn: x.status === 'review',
+              bad: x.status === 'failed',
+              good: x.status === 'scheduled',
+            }"
+            >{{ statusText(x.status) }}</span
+          ><UiButton @click="modal = { kind: 'run', run: x }">{{
+            x.status === 'review' ? m.reviewTitle : m.details
+          }}</UiButton></UiItem
+        >
+      </section>
+      <section v-if="data.polls.length" class="panel">
+        <div class="panel-head">
+          <h2>{{ m.pollHistory }}</h2>
+        </div>
+        <UiItem
+          v-for="p in data.polls"
+          :key="p.id"
+          :title="recipeName(p.recipeId)"
+          :meta="[dateOrBlank(p.createdAt), p.detail].filter(Boolean).join(' · ')"
+          ><span class="pill">{{ statusText(p.status) }}</span></UiItem
+        >
+      </section></template
+    >
+  </template>
+  <UiDialog v-if="modal" :title="title" @close="modal = null"
+    ><SourceForm
+      v-if="modal.kind === 'source' && admin"
+      :model="data"
+      :source="modal.source"
+      @saved="saved()"
+    /><ProviderForm
+      v-else-if="modal.kind === 'provider' && admin"
+      :provider="modal.provider"
+      :config="configFor(modal.provider.id)"
+      @saved="saved()"
+    /><RecipeForm
+      v-else-if="modal.kind === 'recipe' && admin"
+      :model="data"
+      :state="state"
+      :recipe="modal.recipe"
+      @saved="saved()"
+    /><RunReview
+      v-else-if="modal.kind === 'run'"
+      :run="modal.run"
+      :state="state"
+      :admin="admin"
+      @saved="saved()"
+    />
+    <div v-else-if="modal.kind === 'execute' && admin" class="stack">
+      <h3>{{ modal.recipe.name }}</h3>
+      <p>{{ m.runHint }}</p>
+      <p v-if="run.error.value" role="alert" class="form-error">{{ run.error.value.message }}</p>
+      <div class="modal-foot">
+        <UiButton @click="modal = null">{{ t.cancel }}</UiButton><UiButton
+          primary
+          :disabled="run.isPending.value"
+          @click="run.mutate(modal.recipe.id)"
+          >{{ m.runSubmit }}</UiButton
+        >
+      </div>
+    </div></UiDialog
+  >
+</template>
+<style scoped>
+.auto-tabs .seg {
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.auto-tabs .seg button {
+  min-height: 40px;
+}
+</style>

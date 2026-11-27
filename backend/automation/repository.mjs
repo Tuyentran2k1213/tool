@@ -1,0 +1,153 @@
+import { id, fail, str, record, digest, tx } from '../storage.mjs'
+import { LIMIT } from '../policy.mjs'
+import { providerCatalog, validateSource } from '../sources/index.mjs'
+import { cleanRecipe, nextCheck, POLICY } from './model.mjs'
+import { aiProviders } from './ai.mjs'
+
+export function createRepository(store, channels, media, clock) {
+  const { db } = store
+  db.exec(`CREATE TABLE IF NOT EXISTS auto_sources(id TEXT PRIMARY KEY,wid TEXT,name TEXT,type TEXT,locator TEXT,settings TEXT,encrypted TEXT,rev INTEGER);
+ CREATE INDEX IF NOT EXISTS auto_sources_workspace ON auto_sources(wid);
+ CREATE TABLE IF NOT EXISTS auto_recipes(id TEXT PRIMARY KEY,wid TEXT,sourceId TEXT,spec TEXT,rev INTEGER,enabled INTEGER,nextAt INTEGER,lastStatus TEXT,lastDetail TEXT);
+ CREATE TABLE IF NOT EXISTS auto_identities(recipeId TEXT PRIMARY KEY, bindings TEXT);
+ CREATE TABLE IF NOT EXISTS auto_staged(mid TEXT PRIMARY KEY,wid TEXT,itemId TEXT,claim TEXT);
+ CREATE TABLE IF NOT EXISTS auto_review_holds(itemId TEXT PRIMARY KEY);
+ CREATE INDEX IF NOT EXISTS auto_due ON auto_recipes(enabled,nextAt);
+ CREATE TABLE IF NOT EXISTS auto_polls(id TEXT PRIMARY KEY,wid TEXT,recipeId TEXT,status TEXT,detail TEXT,createdAt INTEGER,finishedAt INTEGER,lease INTEGER,claim TEXT);
+ CREATE UNIQUE INDEX IF NOT EXISTS auto_pending ON auto_polls(recipeId) WHERE status IN ('queued','processing');
+ CREATE INDEX IF NOT EXISTS auto_poll_history ON auto_polls(wid,createdAt);
+ CREATE TABLE IF NOT EXISTS auto_items(id TEXT PRIMARY KEY,wid TEXT,recipeId TEXT,sourceKey TEXT,externalId TEXT,src TEXT,status TEXT,detail TEXT,title TEXT,targets TEXT,bindings TEXT,mediaUrl TEXT,subtitleUrl TEXT,postId TEXT,createdAt INTEGER,updatedAt INTEGER,recipeRev INTEGER,sourceRev INTEGER,lease INTEGER,claim TEXT,UNIQUE(recipeId,sourceKey,externalId));
+ CREATE INDEX IF NOT EXISTS auto_work ON auto_items(status,createdAt);
+ CREATE INDEX IF NOT EXISTS auto_history ON auto_items(wid,createdAt);
+ CREATE TABLE IF NOT EXISTS auto_seen(recipeId TEXT,sourceKey TEXT,externalId TEXT,stamp INTEGER,PRIMARY KEY(recipeId,sourceKey,externalId));`)
+  const byId = (table, wid, key) =>
+    db.prepare('SELECT * FROM ' + table + ' WHERE wid=? AND id=?').get(wid, key)
+  const required = (table, wid, key) =>
+    byId(table, wid, str(key, 'ID', 64, true)) || fail(404, 'Không tìm thấy dữ liệu trong workspace.')
+  const source = (wid, key) => required('auto_sources', wid, key)
+  const recipe = (wid, key) => required('auto_recipes', wid, key)
+  const item = (wid, key) => required('auto_items', wid, key)
+  const scope = (wid, key) => 'automation-source:' + wid + ':' + key
+  const secrets = (s) => store.unseal(s.encrypted, scope(s.wid, s.id))
+  const describe = (s) => ({
+    id: s.id,
+    name: s.name,
+    type: s.type,
+    locator: s.locator,
+    settings: JSON.parse(s.settings),
+    secretKeys: Object.keys(secrets(s)),
+  })
+  const describeRecipe = (r) => ({
+    ...JSON.parse(r.spec),
+    id: r.id,
+    nextAt: r.enabled ? r.nextAt : null,
+    lastStatus: r.lastStatus,
+    lastDetail: r.lastDetail,
+  })
+  function saveSource(wid, b) {
+    const old = b.id ? source(wid, b.id) : null,
+      key = old?.id || id()
+    const s = validateSource(b),
+      p = providerCatalog.find((p) => p.id === s.type)
+    if (old && old.type !== s.type) fail(400, 'Tạo nguồn mới khi đổi nền tảng.')
+    if (
+      ['publisher_rss', 'publisher_json', 'douyin_feed'].includes(s.type) &&
+      [...new URL(s.locator).searchParams.keys()].some((key) =>
+        /token|password|signature|credential|secret|api.?key/i.test(key),
+      )
+    )
+      fail(400, 'Đặt token trong ô khóa nguồn. URL feed được hiển thị trong workspace.')
+    const creds = old ? secrets(old) : {}
+    for (const [k, v] of Object.entries(record(b.secrets))) {
+      if (!p.secretKeys.includes(k)) fail(400, 'Khóa không thuộc loại nguồn này.')
+      if (v === null) delete creds[k]
+      else if (v) creds[k] = str(v, 'khóa nguồn', LIMIT.secretLength, true)
+    }
+    // Credentials for a private publisher must never follow a changed host.
+    if (
+      old &&
+      s.locator !== old.locator &&
+      old.locator.startsWith('https:') &&
+      new URL(s.locator).origin !== new URL(old.locator).origin &&
+      !b.secrets?.feedToken
+    )
+      delete creds.feedToken
+    db.prepare('INSERT OR REPLACE INTO auto_sources VALUES(?,?,?,?,?,?,?,?)').run(
+      key,
+      wid,
+      str(b.name, 'tên nguồn', LIMIT.nameLength, true),
+      s.type,
+      s.locator,
+      JSON.stringify(s.settings),
+      store.seal(creds, scope(wid, key)),
+      (old?.rev || 0) + 1,
+    )
+    return { id: key }
+  }
+  function saveRecipe(wid, b) {
+    const old = b.id ? recipe(wid, b.id) : null,
+      key = old?.id || id(),
+      spec = cleanRecipe(b, channels, wid),
+      s = source(wid, spec.sourceId)
+    if (!providerCatalog.find((p) => p.id === s.type).ranking.includes(spec.rank))
+      fail(400, 'Nguồn chưa hỗ trợ cách xếp hạng này.')
+    if (spec.aiProvider !== 'none' && !aiProviders.some((p) => p.id === spec.aiProvider))
+      fail(400, 'Nhà cung cấp AI không hợp lệ.')
+    for (const mid of [spec.media.originalId, spec.media.stemId].filter(Boolean))
+      if (!media.get(wid, mid)) fail(404, 'Không tìm thấy tệp trong workspace.')
+    tx(db, () => {
+      db.prepare('INSERT OR REPLACE INTO auto_recipes VALUES(?,?,?,?,?,?,?,?,?)').run(
+        key,
+        wid,
+        s.id,
+        JSON.stringify(spec),
+        (old?.rev || 0) + 1,
+        Number(spec.enabled),
+        nextCheck(clock(), spec),
+        old?.lastStatus || '',
+        old?.lastDetail || '',
+      )
+      if (old)
+        db.prepare(
+          "UPDATE auto_polls SET status='cancelled',detail=?,finishedAt=? WHERE recipeId=? AND status='queued'",
+        ).run('Quy trình đã được cập nhật.', clock(), key)
+      db.prepare('INSERT OR REPLACE INTO auto_identities VALUES(?,?)').run(
+        key,
+        JSON.stringify(spec.targets.map((t) => channels.get(wid, t.accountId).bindingKey)),
+      )
+    })
+    return { id: key }
+  }
+  const sourceKey = (s) => digest(JSON.stringify([s.id, s.type, s.locator]))
+  function state(wid) {
+    const all = (t) => db.prepare('SELECT * FROM ' + t + ' WHERE wid=? ORDER BY rowid DESC').all(wid)
+    return {
+      sources: all('auto_sources').map(describe),
+      recipes: all('auto_recipes').map(describeRecipe),
+      sourceTypes: providerCatalog,
+      runs: db
+        .prepare(
+          "SELECT id,recipeId,title,json_extract(src,'$.url') sourceUrl,status,detail,targets,mediaUrl,subtitleUrl,postId,createdAt,updatedAt,(recipeRev<>(SELECT rev FROM auto_recipes WHERE id=i.recipeId) OR sourceRev<>(SELECT s.rev FROM auto_recipes r JOIN auto_sources s ON s.id=r.sourceId WHERE r.id=i.recipeId)) AS outdated FROM auto_items i WHERE wid=? ORDER BY createdAt DESC,rowid DESC LIMIT ?",
+        )
+        .all(wid, POLICY.recentRows)
+        .map((r) => ({ ...r, targets: JSON.parse(r.targets), outdated: Boolean(r.outdated) })),
+      polls: db
+        .prepare(
+          'SELECT id,recipeId,status,detail,createdAt,finishedAt FROM auto_polls WHERE wid=? ORDER BY createdAt DESC,rowid DESC LIMIT ?',
+        )
+        .all(wid, POLICY.recentRows),
+    }
+  }
+  return {
+    state,
+    source,
+    recipe,
+    item,
+    secrets,
+    describe,
+    describeRecipe,
+    saveRecipe,
+    saveSource,
+    sourceKey,
+  }
+}

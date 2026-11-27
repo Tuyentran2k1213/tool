@@ -1,0 +1,403 @@
+import { acquireSource, downloadPublisherMedia } from '../sources/index.mjs'
+import { mediaCapabilities, runMediaJob, transcribeMedia } from '../media-pipeline.mjs'
+import { createRepository } from './repository.mjs'
+import { aiProviders, createAI, rewrite } from './ai.mjs'
+import { renderMedia } from './render.mjs'
+import { POLICY, choice, nextCheck, selectItems } from './model.mjs'
+import { LIMIT, TIME } from '../policy.mjs'
+import { tx, id, fail, str } from '../storage.mjs'
+import { requireAdmin } from '../auth.mjs'
+
+const MAX_DUE = 20,
+  RETENTION_DAYS = 30,
+  HOURS_PER_DAY = 24
+const queueDetail = 'Đã xếp hàng kiểm tra nguồn.'
+const changed = 'Cấu hình đã thay đổi. Kiểm tra luồng rồi thử lại.'
+const safeDetail = (e) =>
+  e.publicMessage ||
+  (e.status && e.status < 500 ? e.message : 'Xử lý thất bại. Kiểm tra kết nối, tệp và cấu hình worker.')
+const keyOf = (t) => t.accountId + ':' + t.format
+
+export function createAutomation({
+  store,
+  channels,
+  posts,
+  media,
+  fetchImpl,
+  clock,
+  automationDeps = {},
+}) {
+  const { db } = store,
+    repo = createRepository(store, channels, media, clock),
+    ai = createAI(store, { fetchImpl, clock })
+  const deps = {
+    acquireSource,
+    downloadPublisherMedia,
+    mediaCapabilities,
+    runMediaJob,
+    transcribeMedia,
+    ...automationDeps,
+  }
+  const stop = new AbortController()
+  const recipeStatus = (key, status, detail) =>
+    db.prepare('UPDATE auto_recipes SET lastStatus=?,lastDetail=? WHERE id=?').run(status, detail, key)
+  function enqueue(wid, key, manual = false) {
+    const r = repo.recipe(wid, key),
+      now = clock(),
+      existing = db
+        .prepare("SELECT id FROM auto_polls WHERE recipeId=? AND status IN ('queued','processing')")
+        .get(key)
+    if (existing) return existing
+    if (
+      manual &&
+      db
+        .prepare('SELECT id FROM auto_polls WHERE recipeId=? AND createdAt>? LIMIT 1')
+        .get(key, now - POLICY.manualCooldown)
+    )
+      fail(429, 'Nguồn vừa được kiểm tra. Vui lòng chờ 30 giây.')
+    const pid = id()
+    db.prepare("INSERT INTO auto_polls VALUES(?,?,?,'queued',?,?,NULL,0,NULL)").run(
+      pid,
+      wid,
+      r.id,
+      queueDetail,
+      now,
+    )
+    recipeStatus(key, 'queued', queueDetail)
+    return { id: pid }
+  }
+  let sweptAt = -Infinity
+  function maintenance() {
+    const now = clock()
+    tx(db, () => {
+      db.prepare(
+        "UPDATE auto_items SET status='failed',detail=?,claim=NULL,updatedAt=? WHERE status='processing' AND lease<=?",
+      ).run('Worker đã ngắt giữa lần xử lý. Có thể thử lại.', now, now)
+      db.prepare(
+        "UPDATE auto_polls SET status='failed',detail=?,claim=NULL,finishedAt=? WHERE status='processing' AND lease<=?",
+      ).run('Worker đã ngắt khi đọc nguồn.', now, now)
+      for (const r of db
+        .prepare('SELECT * FROM auto_recipes WHERE enabled=1 AND nextAt<=? ORDER BY nextAt LIMIT ?')
+        .all(now, MAX_DUE)) {
+        enqueue(r.wid, r.id)
+        db.prepare('UPDATE auto_recipes SET nextAt=? WHERE id=?').run(
+          nextCheck(now, JSON.parse(r.spec)),
+          r.id,
+        )
+      }
+      for (const f of db
+        .prepare(
+          "SELECT f.* FROM auto_staged f WHERE NOT EXISTS(SELECT 1 FROM auto_items i WHERE i.id=f.itemId AND i.status='processing' AND i.claim=f.claim)",
+        )
+        .all()) {
+        media.discard(f.wid, f.mid)
+        db.prepare('DELETE FROM auto_staged WHERE mid=?').run(f.mid)
+      }
+      if (now - sweptAt < TIME.day) return
+      sweptAt = now
+      const cutoff = now - RETENTION_DAYS * TIME.day
+      db.prepare('DELETE FROM auto_cache WHERE createdAt<?').run(cutoff)
+      db.prepare('DELETE FROM auto_seen WHERE stamp<?').run(cutoff)
+      db.prepare('DELETE FROM auto_polls WHERE finishedAt<?').run(cutoff)
+    })
+  }
+  function claim(table) {
+    return db
+      .prepare(
+        'UPDATE ' +
+          table +
+          " SET status='processing',claim=?,lease=? WHERE id=(SELECT id FROM " +
+          table +
+          " WHERE status='queued' ORDER BY createdAt,rowid LIMIT 1) AND status='queued' RETURNING *",
+      )
+      .get(id(), clock() + POLICY.lease)
+  }
+  function owned(table, j) {
+    return db
+      .prepare('SELECT 1 FROM ' + table + " WHERE id=? AND claim=? AND status='processing'")
+      .get(j.id, j.claim)
+  }
+  async function withLease(table, j, work) {
+    const controller = new AbortController(),
+      heartbeat = setInterval(() => {
+        if (
+          !db
+            .prepare('UPDATE ' + table + ' SET lease=? WHERE id=? AND claim=?')
+            .run(clock() + POLICY.lease, j.id, j.claim).changes
+        )
+          controller.abort()
+      }, POLICY.heartbeat)
+    try {
+      return await work(
+        AbortSignal.any([stop.signal, controller.signal, AbortSignal.timeout(POLICY.taskTime)]),
+      )
+    } finally {
+      clearInterval(heartbeat)
+    }
+  }
+  function verifiedBindings(r, spec) {
+    const bindings = JSON.stringify(
+      spec.targets.map((t) => channels.get(r.wid, t.accountId)?.bindingKey || ''),
+    )
+    if (
+      db.prepare('SELECT bindings FROM auto_identities WHERE recipeId=?').get(r.id)?.bindings !==
+      bindings
+    )
+      fail(409, 'Danh tính tài khoản đã đổi. Kiểm tra đích và lưu lại quy trình.')
+    return bindings
+  }
+  async function poll(j, signal) {
+    const r = repo.recipe(j.wid, j.recipeId),
+      spec = repo.describeRecipe(r),
+      s = repo.source(j.wid, r.sourceId),
+      source = repo.describe(s),
+      sourceKey = repo.sourceKey(s)
+    try {
+      const bindings = verifiedBindings(r, spec)
+      source.settings = {
+        ...source.settings,
+        order: spec.rank,
+        windowDays: Math.min(
+          source.settings.windowDays ?? Infinity,
+          Math.ceil(spec.lookbackHours / HOURS_PER_DAY),
+        ),
+      }
+      const rows = await deps.acquireSource({ source, secrets: repo.secrets(s), fetchImpl, signal })
+      signal.throwIfAborted()
+      tx(db, () => {
+        if (!owned('auto_polls', j)) return
+        if (r.rev !== repo.recipe(j.wid, r.id).rev || s.rev !== repo.source(j.wid, s.id).rev)
+          fail(409, changed)
+        const picked = selectItems(rows, spec, new Set(), clock()),
+          isSeen = db.prepare(
+            'SELECT 1 FROM auto_seen WHERE recipeId=? AND sourceKey=? AND externalId=?',
+          )
+        const fresh = picked.filter((row) => !isSeen.get(r.id, sourceKey, row.externalId))
+        const mark = db.prepare('INSERT OR IGNORE INTO auto_seen VALUES(?,?,?,?)')
+        let count = 0
+        for (const row of fresh) {
+          if (count >= spec.itemsPerRun) break
+          mark.run(r.id, sourceKey, row.externalId, clock())
+          const result = db
+            .prepare(
+              "INSERT OR IGNORE INTO auto_items VALUES(?,?,?,?,?,?,'queued','',?,'[]',?,'','','',?,?,?,?,0,NULL)",
+            )
+            .run(
+              id(),
+              j.wid,
+              r.id,
+              sourceKey,
+              row.externalId,
+              JSON.stringify(row),
+              row.title,
+              bindings,
+              clock(),
+              clock(),
+              r.rev,
+              s.rev,
+            )
+          count += Number(result.changes)
+        }
+        const detail = 'Đọc ' + rows.length + ' mục, chọn ' + count + ' bài mới.',
+          status = count ? 'completed' : 'empty'
+        db.prepare('UPDATE auto_polls SET status=?,detail=?,finishedAt=?,claim=NULL WHERE id=?').run(
+          status,
+          detail,
+          clock(),
+          j.id,
+        )
+        recipeStatus(r.id, status, detail)
+      })
+    } catch (e) {
+      if (owned('auto_polls', j)) {
+        const detail = safeDetail(e)
+        db.prepare(
+          "UPDATE auto_polls SET status='failed',detail=?,finishedAt=?,claim=NULL WHERE id=?",
+        ).run(detail, clock(), j.id)
+        db.prepare(
+          "UPDATE auto_recipes SET lastStatus='failed',lastDetail=?,nextAt=max(nextAt,?) WHERE id=?",
+        ).run(detail, clock() + POLICY.errorBackoff, r.id)
+      }
+    }
+  }
+  function context(j) {
+    const r = repo.recipe(j.wid, j.recipeId),
+      s = repo.source(j.wid, r.sourceId)
+    if (r.rev !== j.recipeRev || s.rev !== j.sourceRev || repo.sourceKey(s) !== j.sourceKey)
+      fail(409, changed)
+    const spec = repo.describeRecipe(r),
+      bindings = JSON.parse(j.bindings)
+    const accounts = spec.targets.map((t, i) => {
+      const a = channels.get(j.wid, t.accountId)
+      if (!a || bindings[i] !== a.bindingKey) fail(409, 'Danh tính tài khoản đích đã thay đổi.')
+      return a
+    })
+    return { spec, source: repo.describe(s), accounts }
+  }
+  function schedule(j, spec, edits = {}) {
+    const existing = JSON.parse(j.targets),
+      changes = new Map()
+    if (edits.targets !== undefined) {
+      if (!Array.isArray(edits.targets) || edits.targets.length !== existing.length)
+        fail(400, 'Cần nội dung cho từng đích.')
+      for (const edit of edits.targets)
+        changes.set(keyOf(edit), str(edit.body, 'bản duyệt', LIMIT.bodyLength, true))
+    }
+    const targets = existing.map((t) => ({
+      ...t,
+      body: edits.targets ? changes.get(keyOf(t)) || fail(400, 'Đích duyệt không khớp.') : t.body,
+    }))
+    const title = str(edits.title ?? j.title, 'tiêu đề', LIMIT.titleLength, true)
+    const at = edits.scheduledAt || new Date(clock() + spec.delayMinutes * TIME.minute).toISOString()
+    const result = posts.route(
+      '/api/posts',
+      {
+        clientRequestId: 'automation:' + j.id,
+        title,
+        body: targets[0].body,
+        sourceUrl: JSON.parse(j.src).url,
+        scheduledAt: at,
+        targets,
+      },
+      { workspaceId: j.wid },
+    )
+    db.prepare(
+      "UPDATE auto_items SET status='scheduled',title=?,targets=?,postId=?,detail=?,updatedAt=?,claim=NULL WHERE id=?",
+    ).run(title, JSON.stringify(targets), result.id, 'Đã chuyển sang lịch đăng.', clock(), j.id)
+    return { id: j.id, postId: result.id }
+  }
+  async function prepare(j, signal) {
+    const created = []
+    try {
+      const { spec, source, accounts } = context(j),
+        ctx = {
+          wid: j.wid,
+          recipe: spec,
+          signal,
+          stage: (mid) =>
+            db.prepare('INSERT INTO auto_staged VALUES(?,?,?,?)').run(mid, j.wid, j.id, j.claim),
+        },
+        item = JSON.parse(j.src)
+      const editorialTargets = spec.targets.map((t, i) => ({
+        platform: accounts[i].platform,
+        format: t.format,
+        instruction: t.instruction,
+      }))
+      const asset = await renderMedia({ ai, ctx, item, source, media, deps, created })
+      signal.throwIfAborted()
+      context(j)
+      const draft = await rewrite(
+        ai,
+        ctx,
+        { ...item, transcript: asset.transcript || item.transcript },
+        editorialTargets,
+      )
+      const targets = spec.targets.map((t, i) => {
+        const video = ['video', 'reel', 'shorts'].includes(t.format),
+          photo = t.format === 'photo'
+        if ((video && !asset.mime.startsWith('video/')) || (photo && !asset.mime.startsWith('image/')))
+          fail(400, 'Đích ảnh/video cần bật xử lý tệp và chọn nguồn đúng định dạng.')
+        const mediaUrl =
+          t.format === 'link'
+            ? item.url
+            : video || photo || t.format === 'story' || t.format === 'pin'
+              ? asset.mediaUrl
+              : ''
+        return {
+          accountId: t.accountId,
+          format: t.format,
+          mode: t.mode,
+          body: str(
+            channels.renderStyle(j.wid, accounts[i], draft.bodies[i], draft.title),
+            'nội dung',
+            LIMIT.bodyLength,
+            true,
+          ),
+          mediaUrl,
+        }
+      })
+      tx(db, () => {
+        signal.throwIfAborted()
+        if (!owned('auto_items', j)) fail(409, changed)
+        context(j)
+        db.prepare(
+          "UPDATE auto_items SET status='review',detail='',title=?,targets=?,mediaUrl=?,subtitleUrl=?,updatedAt=?,claim=NULL WHERE id=?",
+        ).run(draft.title, JSON.stringify(targets), asset.mediaUrl, asset.subtitleUrl, clock(), j.id)
+        db.prepare('DELETE FROM auto_staged WHERE itemId=? AND claim=?').run(j.id, j.claim)
+        const hold = db.prepare('SELECT 1 FROM auto_review_holds WHERE itemId=?').get(j.id)
+        if (spec.approval === 'auto' && spec.enabled && !hold) schedule(repo.item(j.wid, j.id), spec)
+      })
+    } catch (e) {
+      for (const mid of created) media.discard(j.wid, mid)
+      db.prepare(
+        "UPDATE auto_items SET status='failed',detail=?,updatedAt=?,claim=NULL WHERE id=? AND claim=?",
+      ).run(safeDetail(e), clock(), j.id, j.claim)
+    }
+  }
+  const lanes = new Map()
+  function work(table, perform) {
+    if (lanes.has(table)) return lanes.get(table)
+    if (stop.signal.aborted) return
+    const j = claim(table)
+    if (!j) return
+    const task = withLease(table, j, (signal) => perform(j, signal)).finally(() => lanes.delete(table))
+    lanes.set(table, task)
+    return task
+  }
+  async function tick() {
+    if (stop.signal.aborted) return
+    maintenance()
+    await work('auto_polls', poll)
+    await work('auto_items', prepare)
+  }
+  function command(action, b, user) {
+    const wid = user.workspaceId
+    if (action !== 'review') requireAdmin(user)
+    if (action === 'sources') return repo.saveSource(wid, b)
+    if (action === 'ai') return ai.save(wid, b)
+    if (action === 'recipes') return repo.saveRecipe(wid, b)
+    if (action === 'run') return tx(db, () => enqueue(wid, b.id, true))
+    return tx(db, () => {
+      const j = repo.item(wid, b.id)
+      if (action === 'retry') {
+        const r = repo.recipe(wid, j.recipeId),
+          s = repo.source(wid, r.sourceId)
+        const staleReview = j.status === 'review' && (j.recipeRev !== r.rev || j.sourceRev !== s.rev)
+        if (j.status !== 'failed' && !staleReview)
+          fail(409, 'Chỉ xử lý lại bài lỗi hoặc bài chờ duyệt có cấu hình cũ.')
+        if (repo.sourceKey(s) !== j.sourceKey) fail(409, 'Nguồn đã đổi. Hãy kiểm tra nguồn mới.')
+        if (staleReview) db.prepare('INSERT OR IGNORE INTO auto_review_holds VALUES(?)').run(j.id)
+        const spec = repo.describeRecipe(r),
+          bindings = verifiedBindings(r, spec)
+        db.prepare(
+          "UPDATE auto_items SET status='queued',detail='',updatedAt=?,bindings=?,recipeRev=?,sourceRev=? WHERE id=?",
+        ).run(clock(), bindings, r.rev, s.rev, j.id)
+        return { id: j.id }
+      }
+      if (action !== 'review') fail(404, 'Không tìm thấy thao tác.')
+      choice(b.decision, ['approve', 'reject'], 'duyệt')
+      if (j.status === 'scheduled' && b.decision === 'approve') return { id: j.id, postId: j.postId }
+      if (j.status !== 'review') fail(409, 'Bài không ở trạng thái chờ duyệt.')
+      if (b.decision === 'reject') {
+        db.prepare("UPDATE auto_items SET status='rejected',updatedAt=? WHERE id=?").run(clock(), j.id)
+        return { id: j.id }
+      }
+      return schedule(j, context(j).spec, b)
+    })
+  }
+  const state = async (wid) => ({
+    ...repo.state(wid),
+    aiProviders,
+    aiConfigs: ai.list(wid),
+    capabilities: await deps.mediaCapabilities(),
+  })
+  return {
+    state,
+    command,
+    tick,
+    close: async () => {
+      stop.abort()
+      await Promise.all(lanes.values())
+    },
+  }
+}

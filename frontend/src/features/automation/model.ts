@@ -1,0 +1,172 @@
+import type { Id, State, Values } from '../../api'
+import { formatName } from '../../i18n/vi'
+export type Rank = 'latest' | 'hot'
+export type Frequency = 'daily' | 'interval'
+export type TargetMode = 'api' | 'manual'
+export interface SourceType {
+  id: string
+  label: string
+  locatorLabel?: string
+  secretKeys?: string[]
+  ranking?: Rank[]
+  available?: boolean
+  guide?: string
+  url?: string
+  fields?: { key: string; label: string; secret?: boolean }[]
+}
+export interface Source {
+  id: string
+  name: string
+  type: string
+  locator: string
+  settings: Record<string, string | number>
+  secretKeys: string[]
+}
+export interface Provider {
+  id: string
+  name: string
+  local: boolean
+  needsKey: boolean
+}
+export interface ProviderConfig {
+  provider: string
+  model: string
+  limit: number
+  hasKey: boolean
+  usedToday: number
+  inputTokens?: number
+  outputTokens?: number
+}
+export interface RecipeTarget {
+  accountId: Id
+  format: string
+  mode: TargetMode
+  instruction: string
+}
+export interface Cleanup {
+  mode: 'delogo' | 'crop'
+  x: number
+  y: number
+  w: number
+  h: number
+}
+export interface MediaSettings {
+  enabled: boolean
+  audioMode: 'original' | 'duck' | 'replace' | 'stem'
+  voice: string
+  burnSubtitles: boolean
+  cleanup?: Cleanup
+  language: 'auto' | 'en' | 'zh' | 'vi'
+  rightsConfirmed: boolean
+  originalId?: string
+  stemId?: string
+  originalFor?: string
+}
+export interface Recipe {
+  id: string
+  name: string
+  sourceId: string
+  enabled: boolean
+  frequency: Frequency
+  time: string
+  intervalMinutes: number
+  lookbackHours: number
+  rank: Rank
+  itemsPerRun: number
+  dailyBudget: number
+  aiProvider: string
+  approval: 'review' | 'auto'
+  delayMinutes: number
+  targets: RecipeTarget[]
+  media: MediaSettings
+  nextAt?: string | number
+  lastStatus?: string
+  lastDetail?: string
+}
+export interface Output {
+  accountId: Id
+  format?: string
+  body?: string
+  text?: string
+  title?: string
+  mediaUrl?: string
+}
+export interface Run {
+  outdated?: boolean
+  id: string
+  recipeId: string
+  title?: string
+  status: string
+  createdAt: string | number
+  updatedAt?: string | number
+  sourceUrl?: string
+  body?: string
+  detail?: string
+  error?: string
+  aiCalls?: number
+  targets?: Output[]
+  mediaUrl?: string
+  subtitleUrl?: string
+  postId?: string
+}
+export interface Poll {
+  id: string
+  recipeId: string
+  status: string
+  detail: string
+  createdAt: number | string
+  finishedAt?: number | string
+}
+export interface AutomationState {
+  polls: Poll[]
+  sources: Source[]
+  recipes: Recipe[]
+  runs: Run[]
+  sourceTypes: SourceType[]
+  aiProviders: Provider[]
+  aiConfigs: ProviderConfig[]
+  capabilities: { ffmpeg: boolean; asr: boolean; tts: boolean }
+}
+export const emptyAutomation: AutomationState = {
+  polls: [],
+  sources: [],
+  recipes: [],
+  runs: [],
+  sourceTypes: [],
+  aiProviders: [],
+  aiConfigs: [],
+  capabilities: { ffmpeg: false, asr: false, tts: false },
+}
+export function getFormats(state: State, platform: string) {
+  return (state.platforms.find((p) => p.id === platform)?.formats || [])
+    .map((f) => (typeof f === 'string' ? { id: f, name: formatName(f) } : f))
+    .filter((f) => !['comment', 'reply'].includes(f.id))
+}
+export const initialMedia = (): MediaSettings => ({
+  enabled: false,
+  audioMode: 'original',
+  voice: 'hai_dang',
+  burnSubtitles: false,
+  language: 'auto',
+  rightsConfirmed: false,
+})
+export const newRecipe = (sourceId: string): Omit<Recipe, 'id'> => ({
+  name: '',
+  sourceId,
+  enabled: false,
+  frequency: 'daily',
+  time: '09:00',
+  intervalMinutes: 60,
+  lookbackHours: 24,
+  rank: 'latest',
+  itemsPerRun: 1,
+  dailyBudget: 5,
+  aiProvider: 'none',
+  approval: 'review',
+  delayMinutes: 10,
+  targets: [],
+  media: initialMedia(),
+})
+export const dateOrBlank = (v?: string | number) => (v ? new Date(v).toLocaleString('vi-VN') : '')
+export const attrsToValues = (obj: Source['settings']): Values =>
+  Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, String(v)]))

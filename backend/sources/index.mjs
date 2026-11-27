@@ -1,0 +1,17 @@
+import { isPublisherType, validateSource } from './definitions.mjs'
+import { acquirePublisher } from './publisher.mjs'
+import { nativeSources } from './native.mjs'
+
+export { providerCatalog, validateSource } from './definitions.mjs'
+export { downloadPublisherMedia } from './network.mjs'
+export async function acquireSource({ source, secrets = {}, fetchImpl = fetch, readFeed, signal }) {
+  signal?.throwIfAborted()
+  const definition = validateSource(source)
+  const request = signal
+    ? (url, options) =>
+        fetchImpl(url, { ...options, signal: AbortSignal.any([options.signal, signal]) })
+    : fetchImpl
+  return isPublisherType(definition.type)
+    ? acquirePublisher(definition, secrets, readFeed, signal)
+    : nativeSources[definition.type](definition, secrets, request)
+}

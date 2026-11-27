@@ -1,0 +1,70 @@
+name: Build and deploy studio
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: studio-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    uses: ./.github/workflows/check.yml
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build production image including CPU media dependencies
+        run: |
+          docker build -t kenh-studio:base .
+          docker build -f media-worker/Dockerfile -t "ghcr.io/tuyentran2k1213/tool:$GITHUB_SHA" .
+      - name: Smoke test packaged runtime
+        run: |
+          image="ghcr.io/tuyentran2k1213/tool:$GITHUB_SHA"
+          docker run --rm --entrypoint node "$image" media-worker/cli.mjs status | jq -e '.ffmpeg == true'
+          docker run --rm --entrypoint /srv/studio/media-worker/.venv/bin/python "$image" -c 'from vieneu import Vieneu; from faster_whisper import WhisperModel'
+      - name: Publish immutable revision
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/tuyentran2k1213/tool:$GITHUB_SHA"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+          ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+          digest=${ref##*@}
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: [verify, image]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: read
+    steps:
+      - name: Pull tested image on VPS
+        env:
+          DEPLOY_KEY: ${{ secrets.STUDIO_DEPLOY_KEY }}
+          HOST_KEY: ${{ secrets.STUDIO_KNOWN_HOSTS }}
+          VPS: ${{ vars.STUDIO_HOST }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/studio_key"
+          hosts="$RUNNER_TEMP/studio_hosts"
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$key"
+          printf '%s\n' "$HOST_KEY" > "$hosts"
+          printf '%s\n' "$GH_TOKEN" | ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$hosts" -i "$key" "root@$VPS" "$DIGEST"
+          curl --fail --silent --show-error --max-time 20 https://tool.allinonecr7.com/health | jq -e '.ok == true'

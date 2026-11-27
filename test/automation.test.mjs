@@ -1,0 +1,418 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { createApp } from '../backend/app.mjs'
+import { nextCheck, selectItems } from '../backend/automation/model.mjs'
+import { acquireSource } from '../backend/sources/index.mjs'
+import { mediaCapabilities } from '../backend/media-pipeline.mjs'
+import { runProgram } from '../media-worker/runtime.mjs'
+const secret = 'automation-fixture-only'.repeat(2),
+  origin = 'https://studio.example.org'
+async function setup(t, overrides = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'automation-')),
+    state = { now: Date.now() + 12000, rows: [], out: [], ai: 0 }
+  const svc = createApp({
+    secret,
+    dir,
+    origin,
+    scheduler: false,
+    clock: () => state.now,
+    fetchImpl: async (url, init) => {
+      if (url.includes('openai.com')) {
+        state.ai++
+        const data = JSON.parse(JSON.parse(init.body).messages[1].content)
+        const content = data.targets
+          ? { title: 'Bản tin', bodies: data.targets.map((t) => 'Tin Việt ' + t.instruction) }
+          : { lines: data.lines.map((s) => 'Đã dịch ' + s) }
+        return Response.json({
+          choices: [{ message: { content: JSON.stringify(content) } }],
+          usage: { prompt_tokens: 50, completion_tokens: 11 },
+        })
+      }
+      state.out.push({ url, body: JSON.parse(init.body) })
+      return url.includes('api.telegram.org')
+        ? Response.json({ ok: true, result: { message_id: 123 } })
+        : Response.json({ data: { id: '1234567' } })
+    },
+    automationDeps: {
+      acquireSource: async () => state.rows,
+      mediaCapabilities: async () => ({ ffmpeg: true, tts: false, asr: false }),
+      ...overrides,
+    },
+  })
+  let cookie
+  async function request(url, body, options = {}) {
+    return svc.app.inject({
+      url,
+      method: body === undefined ? 'GET' : 'POST',
+      payload: body,
+      headers: { host: 'studio.example.org', cookie: cookie || '', ...options },
+    })
+  }
+  async function call(url, body) {
+    const response = await request(url, body)
+    assert.equal(response.statusCode, 200, response.body)
+    return response.json()
+  }
+  const boot = await request('/api/bootstrap', {
+    secret,
+    email: 'owner@example.org',
+    password: 'test-password-long',
+    name: 'Chủ',
+  })
+  cookie = boot.headers['set-cookie'].split(';')[0]
+  const auto = (path, body) => call('/api/automation' + path, body)
+  const a = await call('/api/accounts', {
+    name: 'Kênh 1',
+    platform: 'x',
+    style: '{account} | {body}',
+    secrets: { accessToken: 'fixture-x-only' },
+  })
+  const b = await call('/api/accounts', {
+    name: 'Kênh 2',
+    platform: 'facebook_group',
+    style: '{body} #game',
+  })
+  const source = await auto('/sources', {
+    name: 'Tác giả',
+    type: 'publisher_json',
+    locator: 'https://media.example.org/feed',
+    secrets: { feedToken: 'private-publisher-key' },
+  })
+  const spec = {
+    sourceId: source.id,
+    name: 'Bản tin',
+    rank: 'hot',
+    enabled: true,
+    frequency: 'interval',
+    intervalMinutes: 5,
+    approval: 'review',
+    aiProvider: 'none',
+    targets: [
+      { accountId: a.id, format: 'text', mode: 'api', instruction: 'gọn' },
+      { accountId: b.id, format: 'text', mode: 'manual', instruction: 'gần gũi' },
+    ],
+  }
+  const row = (externalId, score, age = 0) => ({
+    externalId,
+    title: 'Game ' + externalId,
+    body: 'Original ' + externalId,
+    score,
+    publishedAt: new Date(state.now - age).toISOString(),
+    url: 'https://example.org/news/' + externalId,
+  })
+  t.after(async () => {
+    await svc.app.close()
+    await rm(dir, { recursive: true, force: true })
+  })
+  return { auto, call, request, spec, row, state, source, a, b, dir, ...svc }
+}
+test('top-ranked feed → Vietnamese per target → edited approval → exactly one API post and one manual handoff', async (t) => {
+  const { auto, call, state, spec, row, automation, delivery, request, dir } = await setup(t)
+  await auto('/ai', { provider: 'openai', model: 'fixture', secret: 'private-llm-key', limit: 3 })
+  const recipe = await auto('/recipes', { ...spec, aiProvider: 'openai', delayMinutes: 2 })
+  state.rows = [row('old', 100, 10 * 86400000), row('cold', 2), row('hot', 40, 60000), row('hot', 40)]
+  const enqueued = await auto('/run', recipe)
+  assert.deepEqual(await auto('/run', recipe), enqueued)
+  await Promise.all([automation.tick(), automation.tick()])
+  let stateView = await auto(''),
+    run = stateView.runs[0]
+  assert.equal(run.status, 'review', run.detail)
+  assert.equal(run.sourceUrl, 'https://example.org/news/hot')
+  assert.deepEqual(
+    run.targets.map((t) => t.body),
+    ['Kênh 1 | Tin Việt gọn', 'Tin Việt gần gũi #game'],
+  )
+  assert.equal(stateView.aiConfigs[0].inputTokens, 50)
+  assert.equal(state.ai, 1)
+  assert.doesNotMatch(JSON.stringify(stateView), /private-(publisher|llm)-key/)
+  const database = new DatabaseSync(join(dir, 'studio.sqlite'), { readOnly: true })
+  for (const table of ['auto_ai', 'auto_sources'])
+    assert.doesNotMatch(
+      JSON.stringify(database.prepare('SELECT * FROM ' + table).all()),
+      /private-(publisher|llm)-key/,
+    )
+  database.close()
+  assert.equal((await call('/api/state')).posts.length, 0)
+  const edited = {
+    id: run.id,
+    decision: 'approve',
+    title: 'Đã duyệt',
+    targets: run.targets.map((t) => ({ ...t, body: t.body + '!' })),
+  }
+  const post = await auto('/review', edited)
+  assert.deepEqual(await auto('/review', edited), post)
+  await delivery.tick()
+  assert.equal(state.out.length, 0)
+  state.now += 2 * 60000
+  await delivery.tick()
+  assert.equal(state.out.length, 1)
+  assert.equal(state.out[0].body.text, 'Kênh 1 | Tin Việt gọn!')
+  const saved = (await call('/api/state')).posts[0]
+  assert.deepEqual(
+    saved.targets.map((t) => t.status),
+    ['published', 'awaiting_manual'],
+  )
+  state.rows = [row('hot', 42)]
+  state.now += 4 * 60000
+  await automation.tick()
+  stateView = await auto('')
+  assert.equal(stateView.runs.length, 1)
+  assert.equal(stateView.polls[0].status, 'empty')
+  assert.equal(state.ai, 1)
+  await call('/api/workspaces', { name: 'Khác' })
+  assert.equal((await auto('')).runs.length, 0)
+  assert.equal((await request('/api/automation/review', edited)).statusCode, 404)
+})
+test('continuous auto schedule, budget failure, explicit retry and reconfiguration before review', async (t) => {
+  const { auto, call, request, state, spec, row, automation } = await setup(t)
+  await auto('/ai', { provider: 'openai', model: 'fixture', secret: 'secret', limit: 2 })
+  const base = { ...spec, aiProvider: 'openai', dailyBudget: 0, approval: 'auto' },
+    recipe = await auto('/recipes', base)
+  state.rows = [row('1', 3)]
+  state.now += 5 * 60000
+  await automation.tick()
+  let run = (await auto('')).runs[0]
+  assert.equal(run.status, 'failed')
+  assert.match(run.detail, /hạn mức/)
+  assert.equal(state.ai, 0)
+  await auto('/recipes', { ...base, ...recipe, dailyBudget: 1 })
+  await auto('/retry', { id: run.id })
+  await automation.tick()
+  run = (await auto('')).runs[0]
+  assert.equal(run.status, 'scheduled', run.detail)
+  assert.equal((await call('/api/state')).posts.length, 1)
+  const manual = { ...base, ...recipe, enabled: false, dailyBudget: 0, aiProvider: 'none' }
+  await auto('/recipes', manual)
+  state.rows = [row('2', 5)]
+  state.now += 60000
+  await auto('/run', recipe)
+  await automation.tick()
+  run = (await auto('')).runs[0]
+  assert.equal(run.status, 'review', run.detail)
+  await auto('/recipes', { ...manual, name: 'Đã sửa' })
+  assert.equal(
+    (await request('/api/automation/review', { id: run.id, decision: 'approve' })).statusCode,
+    409,
+  )
+  assert.equal((await auto('')).runs[0].outdated, true)
+  await auto('/recipes', { ...manual, ...recipe, enabled: true, approval: 'auto' })
+  await auto('/retry', { id: run.id })
+  await automation.tick()
+  assert.equal((await auto('')).runs[0].status, 'review')
+  await auto('/review', { id: run.id, decision: 'reject' })
+  assert.equal((await auto('')).runs[0].status, 'rejected')
+})
+test('authorized original → ASR → timed Vietnamese → render → scoped preview, subtitle and manual calendar', async (t) => {
+  let renders = 0
+  const { auto, call, request, state, spec, row, automation, b } = await setup(t, {
+    transcribeMedia: async ({ language }) => {
+      assert.equal(language, undefined)
+      return { language: 'zh', cues: [{ start: 0, end: 1, text: 'Xin' }] }
+    },
+    downloadPublisherMedia: async ({ destination, allowedHosts }) => {
+      assert.deepEqual(allowedHosts, ['media.example.org'])
+      await writeFile(destination, 'original')
+      return { mime: 'video/mp4' }
+    },
+    runMediaJob: async ({ options, outputPath }) => {
+      renders++
+      assert.deepEqual(options.cues, [{ start: 0, end: 1, text: 'Đã dịch Xin' }])
+      assert.equal(options.audioMode, 'duck')
+      await writeFile(outputPath, 'rendered-mp4-fixture')
+      return { mime: 'video/mp4', srt: '1\n00:00:00,000 --> 00:00:01,000\nĐã dịch Xin\n' }
+    },
+  })
+  const recipe = await auto('/recipes', {
+    ...spec,
+    aiProvider: 'openai',
+    targets: [{ accountId: b.id, format: 'video', mode: 'manual' }],
+    media: { enabled: true, rightsConfirmed: true, burnSubtitles: true, audioMode: 'duck' },
+  })
+  await auto('/ai', { provider: 'openai', model: 'fixture', secret: 'secret' })
+  state.rows = [{ ...row('clip', 1), mediaUrl: 'https://media.example.org/o.mp4' }]
+  await auto('/run', recipe)
+  await automation.tick()
+  const run = (await auto('')).runs[0]
+  assert.equal(run.status, 'review', run.detail)
+  assert.equal(state.ai, 2)
+  assert.equal(renders, 1)
+  const url = '/api/media/' + run.mediaUrl.slice(6) + '/preview',
+    preview = await request(url, undefined, { range: 'bytes=0-7' })
+  assert.equal(preview.statusCode, 206)
+  assert.equal(preview.body, 'rendered')
+  assert.match((await request('/api/media/' + run.subtitleUrl.slice(6))).body, /Đã dịch Xin/)
+  await auto('/review', { id: run.id, decision: 'approve' })
+  assert.equal((await call('/api/state')).posts[0].targets[0].mediaUrl, run.mediaUrl)
+  await call('/api/workspaces', { name: 'Khác' })
+  assert.equal((await request(url)).statusCode, 404)
+})
+
+test('publisher JSON → real FFmpeg captions → auto delivery → private byte-range grant', async (t) => {
+  const capabilities = await mediaCapabilities()
+  if (!capabilities.ffmpeg) {
+    t.skip('FFmpeg codec/filter dependencies unavailable')
+    return
+  }
+  let rows = []
+  const { spec, auto, call, request, app, state, automation, delivery, row } = await setup(t, {
+    acquireSource: (options) =>
+      acquireSource({
+        ...options,
+        readFeed: async (url) => ({ url, text: JSON.stringify({ items: rows }) }),
+      }),
+    downloadPublisherMedia: async ({ destination }) => {
+      await runProgram('ffmpeg', [
+        '-nostdin',
+        '-loglevel',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=blue:s=320x240:d=6',
+        '-threads',
+        '1',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-f',
+        'mp4',
+        destination,
+      ])
+      return { mime: 'video/mp4' }
+    },
+  })
+  const telegram = await call('/api/accounts', {
+    platform: 'telegram',
+    name: 'Bản tin',
+    settings: { chatId: '-9999' },
+    secrets: { botToken: '123:telegramfixturetoken' },
+  })
+  await auto('/ai', { provider: 'openai', model: 'fixture', secret: 'test' })
+  const recipe = await auto('/recipes', {
+    ...spec,
+    aiProvider: 'openai',
+    approval: 'auto',
+    targets: [{ accountId: telegram.id, mode: 'api', format: 'video' }],
+    media: {
+      enabled: true,
+      rightsConfirmed: true,
+      burnSubtitles: true,
+      audioMode: capabilities.tts ? 'duck' : 'original',
+      cleanup: { mode: 'delogo', x: 12, y: 12, w: 25, h: 25 },
+    },
+  })
+  rows = [
+    {
+      ...row('chinh-chu', 7),
+      mediaUrl: 'https://media.example.org/master.mp4',
+      transcriptLanguage: 'en',
+      cues: [{ start: 0.1, end: 5, text: 'Headlines today.' }],
+    },
+  ]
+  await auto('/run', recipe)
+  await automation.tick()
+  const run = (await auto('')).runs[0]
+  assert.equal(run.status, 'scheduled', run.detail)
+  await delivery.tick()
+  const published = (await call('/api/state')).posts[0].targets[0]
+  assert.equal(published.status, 'published', published.detail)
+  const path = new URL(state.out[0].body.video).pathname
+  assert.ok(path.startsWith('/published-media/'))
+  assert.ok(!JSON.stringify(run).includes(path))
+  const fetchAsset = (url, range) => app.inject({ url, headers: { host: 'studio.example.org', range } })
+  const partial = await fetchAsset(path, 'bytes=4-7')
+  assert.equal(partial.statusCode, 206, partial.body)
+  assert.equal(partial.body, 'ftyp')
+  assert.equal((await fetchAsset(path, 'bytes=999999999-')).statusCode, 416)
+  const invalid = await fetchAsset(path.slice(0, -2) + 'xx', 'bytes=0-7')
+  assert.equal(invalid.statusCode, 404)
+  state.now += 7 * 3600000
+  assert.equal((await fetchAsset(path, 'bytes=4-7')).statusCode, 404)
+  assert.equal(
+    (await request('/api/media/' + run.mediaUrl.slice(6) + '/preview')).headers['content-type'],
+    'video/mp4',
+  )
+})
+test('native top chart ordering takes priority even without a numeric engagement metric', () => {
+  const stamp = Date.now(),
+    base = { publishedAt: new Date(stamp).toISOString() }
+  const rows = [
+    { ...base, providerRank: 2, score: 100, externalId: 'second' },
+    { ...base, providerRank: 1, externalId: 'first' },
+  ]
+  assert.deepEqual(
+    selectItems(rows, { rank: 'hot', lookbackHours: 1 }, new Set(), stamp).map((r) => r.externalId),
+    ['first', 'second'],
+  )
+})
+
+test('reconfigured identity pauses source use until the admin binds the recipe again', async (t) => {
+  const { auto, call, state, spec, a, row, automation } = await setup(t)
+  const recipe = await auto('/recipes', { ...spec, approval: 'auto' })
+  await call('/api/accounts', {
+    id: a.id,
+    platform: 'x',
+    name: 'Nouvelle identité',
+    secrets: { accessToken: 'changed-fixture' },
+  })
+  state.rows = [row('changed', 1)]
+  await auto('/run', recipe)
+  await automation.tick()
+  const blocked = await auto('')
+  assert.equal(blocked.polls[0].status, 'failed')
+  assert.equal(blocked.runs.length, 0)
+  await auto('/recipes', { ...spec, ...recipe })
+  state.now += 60000
+  await auto('/run', recipe)
+  await automation.tick()
+  assert.equal((await auto('')).runs[0].status, 'review')
+})
+test('expired automation claim requires admin retry and releases its unlinked render', async (t) => {
+  const { auto, call, dir, state, spec, row, automation } = await setup(t)
+  const recipe = await auto('/recipes', spec)
+  state.rows = [row('interrupted', 1)]
+  await auto('/run', recipe)
+  await automation.tick()
+  const run = (await auto('')).runs[0]
+  const db = new DatabaseSync(join(dir, 'studio.sqlite'))
+  const wid = db.prepare('SELECT wid FROM auto_items WHERE id=?').get(run.id).wid
+  const mid = '1'.repeat(32)
+  await writeFile(join(dir, 'media', mid), 'stage')
+  db.prepare("INSERT INTO media VALUES(?,?,?,'video/mp4',5)").run(mid, wid, 'private.mp4')
+  db.prepare('INSERT INTO auto_staged VALUES(?,?,?,?)').run(mid, wid, run.id, 'old-worker')
+  db.prepare("UPDATE auto_items SET status='processing',claim='old-worker',lease=0 WHERE id=?").run(
+    run.id,
+  )
+  db.close()
+  const after = createApp({ dir, secret, origin, scheduler: false, clock: () => state.now })
+  try {
+    await after.automation.tick()
+  } finally {
+    await after.app.close()
+  }
+  const result = await auto('')
+  assert.equal(result.runs[0].status, 'failed')
+  const check = new DatabaseSync(join(dir, 'studio.sqlite'), { readOnly: true })
+  assert.equal(check.prepare('SELECT count(*) n FROM media WHERE id=?').get(mid).n, 0)
+  check.close()
+  assert.equal((await call('/api/state')).posts.length, 0)
+  await auto('/retry', { id: run.id })
+  await automation.tick()
+  assert.equal((await auto('')).runs[0].status, 'review')
+})
+test('daily check uses Vietnam time and rolls over midnight', () => {
+  const spec = { frequency: 'daily', time: '07:30' }
+  assert.equal(
+    new Date(nextCheck(Date.parse('2026-01-01T00:29:59Z'), spec)).toISOString(),
+    '2026-01-01T00:30:00.000Z',
+  )
+  assert.equal(
+    new Date(nextCheck(Date.parse('2026-01-01T00:30:00Z'), spec)).toISOString(),
+    '2026-01-02T00:30:00.000Z',
+  )
+})

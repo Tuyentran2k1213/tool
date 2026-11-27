@@ -1,0 +1,276 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { createApp } from '../backend/app.mjs'
+const origin = 'http://127.0.0.1:4317',
+  secret = 'unit-test-only-secret-'.repeat(3),
+  password = 'example-password-for-test'
+test('operations endpoints expose authenticated workspace receipts and journal transitions', async (t) => {
+  const { call, owner, delivery } = await harness(t, {
+    clock: () => Date.now() + 10_000,
+    fetchImpl: async () => new Response(null, { status: 503 }),
+  })
+  const account = (
+    await call(
+      '/api/accounts',
+      { name: 'Kênh X', platform: 'x', secrets: { accessToken: 'test-value' } },
+      owner,
+    )
+  ).data
+  await call(
+    '/api/posts',
+    {
+      title: 'Test',
+      body: 'Hi',
+      scheduledAt: new Date(Date.now() + 1000).toISOString(),
+      targets: [{ accountId: account.id, format: 'text', mode: 'api' }],
+    },
+    owner,
+  )
+  await delivery.tick()
+  const url = '/api/operations?status=needs_review&accountId=' + account.id
+  assert.equal((await call(url)).status, 401)
+  const item = (await call(url, undefined, owner)).data.items[0]
+  assert.equal(item.attempts, 1)
+  assert.equal((await call('/api/targets/confirm', { id: item.id }, owner)).status, 409)
+  const action = {
+    id: item.id,
+    decision: 'published',
+    expectedRevision: item.revision,
+    note: 'Đã thấy bài trên kênh.',
+    remoteId: 'verified-live-id',
+  }
+  assert.equal((await call('/api/targets/reconcile', action, owner)).status, 200)
+  const historyPath = '/api/operations/' + item.id + '/history'
+  const history = (await call(historyPath, undefined, owner)).data
+  assert.equal(history.events[0].actorName, 'First')
+  assert.equal(history.events[0].detail, action.note)
+  await call('/api/workspaces', { name: 'Other' }, owner)
+  assert.deepEqual((await call(url, undefined, owner)).data.items, [])
+  assert.equal((await call(historyPath, undefined, owner)).status, 404)
+})
+async function harness(t, options = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'kenh-test-'))
+  const { beforeBoot, ...config } = options
+  const svc = createApp({ secret, dir, origin, scheduler: false, ...config })
+  beforeBoot?.(svc.app)
+  t.after(async () => {
+    await svc.app.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  async function call(path, body, cookie, extra = {}) {
+    const r = await svc.app.inject({
+      url: path,
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { host: '127.0.0.1:4317', ...(cookie ? { cookie } : {}), ...extra.headers },
+      payload: body,
+      ...(extra.method ? { method: extra.method } : {}),
+    })
+    return {
+      status: r.statusCode,
+      data: r.headers['content-type']?.includes('json') ? r.json() : r.body,
+      cookie: r.headers['set-cookie']?.split(';')[0],
+      headers: r.headers,
+    }
+  }
+  const boot = await call('/api/bootstrap', {
+    email: 'first@example.com',
+    name: 'First',
+    password,
+    workspaceName: 'Nhóm A',
+    secret,
+  })
+  assert.equal(boot.status, 200, JSON.stringify(boot.data))
+  assert.ok(boot.cookie)
+  return { call, owner: boot.cookie, dir, ...svc }
+}
+test('workspace switch while the request body is loading cannot write a draft into the new group', async (t) => {
+  const gate = Promise.withResolvers(),
+    arrived = Promise.withResolvers()
+  const { call, owner } = await harness(t, {
+    beforeBoot: (app) =>
+      app.addHook('preParsing', async (req, _reply, stream) => {
+        if (req.url === '/api/posts') {
+          arrived.resolve()
+          await gate.promise
+        }
+        return stream
+      }),
+  })
+  const initial = (await call('/api/session', undefined, owner)).data.workspace.id
+  const delayed = call('/api/posts', { title: 'Draft in first group', targets: [] }, owner, {
+    headers: { 'x-workspace-id': initial },
+  })
+  await arrived.promise
+  try {
+    assert.ok((await call('/api/workspaces', { name: 'Second' }, owner)).data.id)
+  } finally {
+    gate.resolve()
+  }
+  assert.equal((await delayed).status, 409)
+  assert.deepEqual((await call('/api/state', undefined, owner)).data.posts, [])
+})
+test('workspace, vault, invite and session isolation', async (t) => {
+  const { call, owner, dir } = await harness(t)
+  const a = await call(
+    '/api/accounts',
+    { name: 'Trang', platform: 'x', secrets: { accessToken: 'private-value-sentinel' } },
+    owner,
+  )
+  assert.equal(a.status, 200)
+  const before = await call('/api/state', undefined, owner)
+  assert.deepEqual(before.data.accounts[0].secretKeys, ['accessToken'])
+  assert.ok(!JSON.stringify(before).includes('private-value-sentinel'))
+  const db = new DatabaseSync(join(dir, 'studio.sqlite'))
+  assert.ok(
+    !db.prepare('SELECT encrypted FROM accounts').get().encrypted.includes('private-value-sentinel'),
+  )
+  db.close()
+  assert.equal(
+    (await call('/api/configs', { platform: 'x', secrets: { accessToken: 'wrong-account' } }, owner))
+      .status,
+    400,
+  )
+  const invitation = await call('/api/members', { role: 'editor', email: 'editor@example.com' }, owner)
+  const joinBody = { name: 'Editor', password, token: invitation.data.token }
+  const editor = (await call('/api/register', joinBody)).cookie
+  assert.ok(editor)
+  assert.equal((await call('/api/register', joinBody)).status, 400)
+  assert.equal((await call('/api/accounts', { name: 'wrong', platform: 'x' }, editor)).status, 403)
+  const newGroup = await call('/api/workspaces', { name: 'Nhóm B' }, editor)
+  assert.ok(newGroup.data.id)
+  const stale = await call('/api/posts', { title: 'Wrong tab', targets: [] }, editor, {
+    headers: { 'x-workspace-id': before.data.workspace.id },
+  })
+  assert.equal(stale.status, 409)
+  assert.equal((await call('/api/state', undefined, editor)).data.posts.length, 0)
+  assert.equal((await call('/api/state', undefined, editor)).data.accounts.length, 0)
+  assert.equal(
+    (
+      await call(
+        '/api/posts',
+        { title: 'thử', targets: [{ accountId: a.data.id, format: 'text' }] },
+        editor,
+      )
+    ).status,
+    404,
+  )
+  assert.equal((await call('/api/workspace/select', { id: newGroup.data.id }, owner)).status, 403)
+  assert.equal((await call('/api/state')).status, 401)
+  assert.equal(
+    (
+      await call('/api/accounts', { name: 'test', platform: 'x' }, owner, {
+        headers: { origin: 'http://external.test' },
+      })
+    ).status,
+    403,
+  )
+  assert.equal((await call('/api/logout', {}, owner)).status, 200)
+  assert.equal((await call('/api/state', undefined, owner)).status, 401)
+})
+test('style, draft, transactional recurring schedule and manual confirmation survive a second connection', async (t) => {
+  const { call, owner, delivery, dir } = await harness(t, { clock: () => Date.now() + 10_000 })
+  const s = await call('/api/styles', { name: 'Chào', body: '{account} | {body}' }, owner)
+  const a = (
+    await call(
+      '/api/accounts',
+      { name: 'Group A', platform: 'facebook_group', style: s.data.id },
+      owner,
+    )
+  ).data
+  const target = { accountId: a.id, format: 'text', mode: 'manual' }
+  const base = { title: 'Bài viết', body: 'Xin chào', targets: [target] }
+  const draft = await call('/api/posts', base, owner)
+  assert.ok(draft.data.id)
+  const at = new Date(Date.now() + 1_000).toISOString()
+  const payload = {
+    ...base,
+    scheduledAt: at,
+    repeatCount: 3,
+    repeatDays: 1,
+    clientRequestId: 'request-key',
+  }
+  const series = await call('/api/posts', payload, owner)
+  assert.equal(series.data.ids.length, 3, JSON.stringify(series))
+  assert.deepEqual(series.data, (await call('/api/posts', payload, owner)).data)
+  await delivery.tick()
+  const rows = (await call('/api/state', undefined, owner)).data.posts
+  assert.equal(rows.length, 4)
+  const fired = rows.find((p) => p.id === series.data.id).targets[0]
+  assert.equal(fired.status, 'awaiting_manual')
+  assert.equal(fired.body, 'Group A | Xin chào')
+  assert.equal((await call('/api/targets/confirm', { id: fired.id }, owner)).status, 200)
+  assert.equal(
+    (await call('/api/posts', { ...base, id: series.data.id, scheduledAt: at }, owner)).status,
+    409,
+  )
+  const bad = {
+    ...payload,
+    clientRequestId: 'bad',
+    targets: [target, { ...target, format: 'photo', mode: 'api' }],
+  }
+  assert.equal((await call('/api/posts', bad, owner)).status, 400)
+  const second = createApp({ secret, dir, origin, scheduler: false })
+  try {
+    const response = await second.app.inject({
+      url: '/api/state',
+      headers: { host: '127.0.0.1:4317', cookie: owner },
+    })
+    assert.equal(response.json().posts.length, 4)
+  } finally {
+    await second.app.close()
+  }
+})
+test('upload is private and bytes are intact', async (t) => {
+  const { call, owner } = await harness(t)
+  const bytes = Buffer.from([0, 24, 36, 244, 5, 15])
+  const up = await call('/api/media', bytes, owner, {
+    headers: {
+      'content-type': 'video/mp4',
+      'x-filename': 'clip.mp4',
+      'content-length': String(bytes.length),
+    },
+  })
+  assert.equal(up.status, 200, JSON.stringify(up))
+  const path = '/api/media/' + up.data.id
+  assert.equal((await call(path)).status, 401)
+  assert.equal((await call(path, undefined, owner)).headers['content-length'], String(bytes.length))
+  await call('/api/workspaces', { name: 'Other' }, owner)
+  assert.equal((await call(path, undefined, owner)).status, 404)
+})
+test('OAuth state is session-bound, single-use and token never appears in UI', async (t) => {
+  const fake = async (url) =>
+    new Response(
+      JSON.stringify(
+        String(url).includes('oauth2.googleapis.com/token')
+          ? { access_token: 'hidden_access_123456', refresh_token: 'hidden-refresh', expires_in: 3600 }
+          : { items: [{ id: 'channel-a' }] },
+      ),
+    )
+  const { call, owner } = await harness(t, { fetchImpl: fake })
+  const a = (
+    await call(
+      '/api/accounts',
+      { name: 'YouTube', platform: 'youtube', settings: { channelId: 'channel-a' } },
+      owner,
+    )
+  ).data
+  await call(
+    '/api/configs',
+    { platform: 'youtube', secrets: { clientId: 'client', clientSecret: 'secret-client-test' } },
+    owner,
+  )
+  const started = await call('/api/oauth/start?account=' + a.id, undefined, owner)
+  assert.equal(started.status, 302)
+  const state = new URL(started.headers.location).searchParams.get('state'),
+    path = '/api/oauth/callback?code=example&state=' + state
+  assert.equal((await call(path)).status, 401)
+  assert.equal((await call(path, undefined, owner)).status, 302)
+  assert.equal((await call(path, undefined, owner)).status, 400)
+  const view = await call('/api/state', undefined, owner)
+  assert.deepEqual(view.data.accounts[0].secretKeys, ['accessToken', 'refreshToken'])
+  assert.ok(!JSON.stringify(view).includes('hidden_access_123456'))
+})

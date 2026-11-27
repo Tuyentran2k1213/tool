@@ -1,0 +1,27 @@
+export const glyphs = {
+  automation: 'M14 2L4 14h7l-1 8 10-13h-7z',
+  operations: 'M2 12h4l3-7 5 14 3-7h5',
+  calendar: 'M4 7h16v14H4z M4 10h16 M8 3v5 M16 3v5',
+  library: 'M4 4h14v15H4z M8 8h6 M8 12h6 M20 8v14H8',
+  accounts: 'M4 5h15v10H4z M8 19h12V9 M8 8h7',
+  styles: 'M5 18l9-12 4 3-9 12H4z M14 6l2-3 4 3-2 3',
+  members:
+    'M15 20v-2a5 5 0 0 0-10 0v2 M10 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M18 6a3 3 0 0 1 0 6 M18 15a4 4 0 0 1 3 4',
+  devices: 'M3 4h18v13H3z M9 21h6 M12 17v4',
+  configs: 'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4',
+  rules: 'M3 4h18v13h-9l-5 4v-4H3z M7 9h10 M7 12h6',
+  plus: 'M12 5v14 M5 12h14',
+  close: 'M6 6l12 12 M18 6L6 18',
+  prev: 'M14 5l-7 7 7 7',
+  next: 'M10 5l7 7-7 7',
+  logout: 'M9 4H4v16h5 M9 12h12 M17 8l4 4-4 4',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v6l4 2',
+  menu: 'M3 6h18 M3 12h18 M3 18h18',
+  check: 'M4 12l5 5L20 6',
+  copy: 'M8 8h12v13H8z M16 5V3H4v14h2',
+  key: 'M15 3a5 5 0 1 1-4 8L5 17v3H2v-4l7-7a5 5 0 0 1 6-6z',
+  file: 'M5 2h9l5 5v15H5z M14 2v6h5 M8 12h8 M8 16h6',
+  edit: 'M3 20l4-1L20 6l-3-3L4 16z',
+  search: 'M14 14l6 6 M17 10a7 7 0 1 0-14 0 7 7 0 0 0 14 0',
+} as const
+export type IconName = keyof typeof glyphs
