@@ -27,6 +27,8 @@ curl -fsS https://tool.allinonecr7.com/health
 
 ## Model và dữ liệu
 
+Upload từ trình duyệt chịu cả giới hạn 256 MiB của Studio và giới hạn request của gói Cloudflare. Chẳng hạn, Free/Pro giới hạn 100 MB. Video lớn hơn ngưỡng proxy có thể đưa vào quy trình bằng feed gốc được cấp quyền để server trực tiếp lấy tệp, trong giới hạn của worker. [Giới hạn upload Cloudflare](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/)
+
 Lần đầu tạo volume model, chuẩn bị lần lượt từng model, chờ mỗi lệnh kết thúc. Các lệnh dùng chung volume và giới hạn tài nguyên của Studio. TTS dùng preset Hải Đăng, ASR dùng faster-whisper. Sau khi chuẩn bị, worker có thể xử lý media offline. Xem các bước kiểm tra mẫu và giấy phép trong [hướng dẫn media](MEDIA-WORKER.md).
 
 ```sh
@@ -42,6 +44,8 @@ docker compose -p kenh-studio-prod -f compose.yaml exec -T studio node media-wor
 Sao lưu nhất quán SQLite và các tệp theo [hướng dẫn backup](BACKUP.md). Giữ khóa gốc ở vị trí tách biệt. Model công khai có thể chuẩn bị lại. Docker project này dùng volume riêng với các dịch vụ khác trên VPS.
 
 ## Khôi phục release
+
+Trước khi kéo image, script kiểm tra ổ Docker còn ít nhất 6 GiB. Sau lần chuyển phiên bản thành công, script chỉ dọn digest Studio cũ đã vượt quá hai bản cần giữ. Các image của project khác nằm ngoài thao tác này.
 
 Script lưu `current-image` và `previous-image` sau khi health check thành công. Nếu container mới không khỏe, script thử khởi động lại digest vừa chạy tốt. Khi cần quay lại thủ công, kiểm tra tính tương thích dữ liệu của phiên bản trước rồi chạy:
 
