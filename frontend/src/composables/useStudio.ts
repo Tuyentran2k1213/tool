@@ -13,7 +13,7 @@ export function useStudio(page: Ref<Page>) {
   const session = computed(() => sessionQuery.data.value)
   const workspaceId = computed(() => session.value?.workspace?.id)
   const statePath = computed(() =>
-    ['operations', 'automation'].includes(page.value) ? 'state?view=operations' : 'state',
+    ['operations', 'automation', 'watch'].includes(page.value) ? 'state?view=operations' : 'state',
   )
   const stateQuery = useQuery({
     queryKey: computed(

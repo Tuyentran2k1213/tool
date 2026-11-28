@@ -10,6 +10,7 @@ import { createMedia } from './media.mjs'
 import { createChannels } from './channels.mjs'
 import { createOAuth } from './oauth.mjs'
 import { createPosts } from './posts.mjs'
+import { registerWatchHooks } from './automation/watch-hooks.mjs'
 import { createAutomation } from './automation/runtime.mjs'
 import { mediaAccess, sendAsset } from './media-access.mjs'
 import { createIntake } from './intake.mjs'
@@ -196,8 +197,9 @@ export function createApp({
   app.get('/published-media/:grant/:id', async (req, reply) =>
     sendAsset(assets.publicFile(req.params.grant, req.params.id), req, reply),
   )
+  registerWatchHooks({ app, store, watch: automation.watch, requireUser })
   app.get('/api/automation', async (req) => automation.state(requireUser(req).workspaceId))
-  for (const action of ['sources', 'recipes', 'ai', 'run', 'review', 'retry']) {
+  for (const action of ['sources', 'recipes', 'ai', 'run', 'review', 'retry', 'watch']) {
     app.post('/api/automation/' + action, async (req) =>
       automation.command(action, req.body || {}, requireUser(req)),
     )

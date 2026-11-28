@@ -1,4 +1,5 @@
 export const glyphs = {
+  watch: 'M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   automation: 'M14 2L4 14h7l-1 8 10-13h-7z',
   operations: 'M2 12h4l3-7 5 14 3-7h5',
   calendar: 'M4 7h16v14H4z M4 10h16 M8 3v5 M16 3v5',

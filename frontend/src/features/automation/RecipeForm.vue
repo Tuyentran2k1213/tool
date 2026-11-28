@@ -88,15 +88,17 @@ async function save(v: FormValues) {
         <UiField :label="m.frequency"
           ><select v-model="form.frequency">
             <option value="daily">{{ m.daily }}</option>
+            <option v-if="ranks.includes('latest')" value="watch">{{ m.onNewPost }}</option>
             <option value="interval">{{ m.interval }}</option>
           </select></UiField
         ><UiField v-if="form.frequency === 'daily'" :label="m.time" :hint="m.zone"
           ><input v-model="form.time" type="time" required /></UiField
-        ><UiField v-else :label="m.minutes"
+        ><UiField v-else-if="form.frequency === 'interval'" :label="m.minutes"
           ><input v-model.number="form.intervalMinutes" type="number" min="5" max="1440" required
         /></UiField>
       </div>
-      <div class="grid2">
+      <p v-if="form.frequency === 'watch'" class="notice">{{ m.watchRecipeHint }}</p>
+      <div v-else class="grid2">
         <UiField :label="m.rank"
           ><select v-model="form.rank">
             <option v-for="r in ranks" :key="r" :value="r">{{ m[r] }}</option>
@@ -105,7 +107,7 @@ async function save(v: FormValues) {
           ><input type="number" min="1" max="168" v-model.number="form.lookbackHours" required
         /></UiField>
       </div>
-      <UiField :label="m.items"
+      <UiField v-if="form.frequency !== 'watch'" :label="m.items"
         ><input v-model.number="form.itemsPerRun" type="number" min="1" max="10" required
       /></UiField>
     </fieldset>

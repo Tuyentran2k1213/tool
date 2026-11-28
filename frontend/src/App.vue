@@ -160,8 +160,9 @@ const activePost = computed(
             @compose="compose()" /><LibraryView v-else :state="state" @open="show"
         /></template>
         <AutomationView
-          v-else-if="page === 'automation' && session.workspace && session.user"
-          :key="String(session.workspace.id) + String(session.user.id)"
+          :watch-page="page === 'watch'"
+          v-else-if="(page === 'automation' || page === 'watch') && session.workspace && session.user"
+          :key="String(session.workspace.id) + String(session.user.id) + page"
           :state="state"
           :session="session"
         />
@@ -174,7 +175,7 @@ const activePost = computed(
           :initial-account="operationsFilter.accountId"
         />
         <SettingsPanel
-          v-else-if="page !== 'operations' && page !== 'automation'"
+          v-else-if="page !== 'operations' && page !== 'automation' && page !== 'watch'"
           :key="String(session.workspace?.id) + '-' + page"
           :page="page"
           :session="session"

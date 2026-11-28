@@ -40,7 +40,7 @@ export function createRepository(store, channels, media, clock) {
   const describeRecipe = (r) => ({
     ...JSON.parse(r.spec),
     id: r.id,
-    nextAt: r.enabled ? r.nextAt : null,
+    nextAt: r.enabled && r.nextAt ? r.nextAt : null,
     lastStatus: r.lastStatus,
     lastDetail: r.lastDetail,
   })
@@ -89,6 +89,14 @@ export function createRepository(store, channels, media, clock) {
       key = old?.id || id(),
       spec = cleanRecipe(b, channels, wid),
       s = source(wid, spec.sourceId)
+    if (spec.frequency === 'watch') {
+      spec.rank = 'latest'
+      if (
+        spec.enabled &&
+        !db.prepare('SELECT 1 FROM watch_sources WHERE wid=? AND sid=?').get(wid, s.id)
+      )
+        fail(400, 'Hãy chọn theo dõi nguồn này trong mục Theo dõi trước khi bật quy trình.')
+    }
     if (!providerCatalog.find((p) => p.id === s.type).ranking.includes(spec.rank))
       fail(400, 'Nguồn chưa hỗ trợ cách xếp hạng này.')
     if (spec.aiProvider !== 'none' && !aiProviders.some((p) => p.id === spec.aiProvider))

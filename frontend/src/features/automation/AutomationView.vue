@@ -9,6 +9,7 @@ import UiButton from '../../shared/UiButton.vue'
 import UiEmpty from '../../shared/UiEmpty.vue'
 import UiItem from '../../shared/UiItem.vue'
 import UiDialog from '../../shared/UiDialog.vue'
+import WatchPanel from './WatchPanel.vue'
 import SourceForm from './SourceForm.vue'
 import ProviderForm from './ProviderForm.vue'
 import RecipeForm from './RecipeForm.vue'
@@ -22,7 +23,7 @@ import {
   type Provider,
   type AutomationState,
 } from './model'
-const props = defineProps<{ state: State; session: Session }>()
+const props = defineProps<{ state: State; session: Session; watchPage?: boolean }>()
 type Tab = 'recipes' | 'sources' | 'providers' | 'runs'
 type Modal =
   | { kind: 'source'; source?: Source }
@@ -84,21 +85,26 @@ const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.
 <template>
   <header class="page-head">
     <div>
-      <h1>{{ m.title }}</h1>
-      <p>{{ m.intro }}</p>
+      <h1>{{ watchPage ? t.watch : m.title }}</h1>
+      <p>{{ watchPage ? m.watchIntro : m.intro }}</p>
     </div>
     <div class="actions">
-      <UiButton :disabled="query.isFetching.value" @click="query.refetch()">{{
-        m.refresh
-      }}</UiButton><UiButton
-        v-if="admin && tab === 'recipes'"
+      <UiButton
+        :disabled="query.isFetching.value"
+        @click="
+          watchPage
+            ? cache.invalidateQueries({ queryKey: ['workspace', session.workspace!.id] })
+            : query.refetch()
+        "
+        >{{ m.refresh }}</UiButton><UiButton
+        v-if="!watchPage && admin && tab === 'recipes'"
         :disabled="!query.data.value"
         icon="plus"
         primary
         @click="modal = { kind: 'recipe' }"
         >{{ m.newRecipe }}</UiButton
       ><UiButton
-        v-if="admin && tab === 'sources'"
+        v-if="admin && (watchPage || tab === 'sources')"
         :disabled="!query.data.value"
         icon="plus"
         primary
@@ -107,7 +113,7 @@ const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.
       >
     </div>
   </header>
-  <div class="filters auto-tabs">
+  <div v-if="!watchPage" class="filters auto-tabs">
     <div class="seg" role="group" :aria-label="m.title">
       <button
         v-for="p in ['recipes', 'sources', 'providers', 'runs'] as const"
@@ -123,6 +129,12 @@ const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.
   <p v-if="notice" class="notice" role="status">{{ notice }}</p>
   <p v-if="query.isPending.value" role="status">{{ t.loading }}</p>
   <p v-else-if="query.error.value" role="alert" class="form-error">{{ query.error.value.message }}</p>
+  <WatchPanel
+    v-else-if="watchPage"
+    :wid="String(session.workspace!.id)"
+    :sources="data.sources"
+    :admin="admin"
+  />
   <template v-else>
     <section v-if="tab === 'sources'" class="panel">
       <UiEmpty
@@ -181,7 +193,11 @@ const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.
         :meta="
           [
             data.sources.find((s) => s.id === r.sourceId)?.name,
-            r.frequency === 'daily' ? m.daily + ' ' + r.time : r.intervalMinutes + ' ' + m.minutesUnit,
+            r.frequency === 'watch'
+              ? m.onNewPost
+              : r.frequency === 'daily'
+                ? m.daily + ' ' + r.time
+                : r.intervalMinutes + ' ' + m.minutesUnit,
             r.approval === 'auto' ? m.auto : m.review,
             r.enabled && r.nextAt ? m.nextRun + ' ' + dateOrBlank(r.nextAt) : '',
             r.lastDetail,
@@ -194,7 +210,7 @@ const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.
         }}</span
         ><template v-if="admin"
           ><UiButton @click="modal = { kind: 'recipe', recipe: r }">{{ t.edit }}</UiButton
-          ><UiButton @click="execute(r)">{{ m.run }}</UiButton></template
+          ><UiButton v-if="r.frequency !== 'watch'" @click="execute(r)">{{ m.run }}</UiButton></template
         ></UiItem
       >
     </section>

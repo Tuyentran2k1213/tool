@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { createHmac } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -415,4 +416,179 @@ test('daily check uses Vietnam time and rolls over midnight', () => {
     new Date(nextCheck(Date.parse('2026-01-01T00:30:00Z'), spec)).toISOString(),
     '2026-01-02T00:30:00.000Z',
   )
+})
+
+test('watch inbox and event recipe process each fresh source post once, scoped to the workspace', async (t) => {
+  const { call, request, auto, automation, spec, state, source, row } = await setup(t)
+  const second = await auto('/sources', {
+    name: 'Tin phụ',
+    type: 'publisher_rss',
+    locator: 'https://publisher.example/news',
+  })
+  const conf = { sourceIds: [source.id, second.id], rev: 0, minutes: 1 }
+  const recipe = { ...spec, frequency: 'watch' }
+  assert.equal((await request('/api/automation/recipes', recipe)).statusCode, 400)
+  await auto('/watch', conf)
+  assert.equal((await request('/api/automation/watch', conf)).statusCode, 409)
+  const saved = await auto('/recipes', recipe)
+  assert.equal((await request('/api/automation/run', saved)).statusCode, 400)
+  state.now += 1000
+  state.rows = [row('older', 0, 60000), row('fresh', 0), row('fresh', 0)]
+  await automation.tick()
+  await automation.tick()
+  let view = await call('/api/watch')
+  assert.equal(view.items.length, 2)
+  assert.equal(new Set(view.items.map((i) => i.sid)).size, 2)
+  assert.ok(view.items.every((i) => i.externalId === 'fresh'))
+  state.now += 60001
+  await automation.tick()
+  const runs = (await auto('')).runs
+  assert.equal(runs.length, 1)
+  assert.equal(runs[0].status, 'review', runs[0].detail)
+  assert.equal((await call('/api/state')).posts.length, 0)
+  await auto('/watch', { ...conf, sourceIds: [], rev: view.rev })
+  state.rows = [row('after-stop', 1)]
+  state.now += 60001
+  await automation.tick()
+  assert.equal((await call('/api/watch')).items.length, 2)
+  await call('/api/workspaces', { name: 'Autre' })
+  view = await call('/api/watch')
+  assert.equal(view.items.length, 0)
+  assert.equal((await request('/api/automation/watch', conf)).statusCode, 404)
+})
+test('authenticated provider callbacks wake eligible Pages and deliver only watched X author once', async (t) => {
+  const { auto, call, request, automation, state, row } = await setup(t)
+  const wid = (await call('/api/session')).workspace.id
+  const xs = await auto('/sources', { name: 'Tác giả X', type: 'x_account', locator: 'id:123456' })
+  const fb = await auto('/sources', { name: 'Page', type: 'facebook_page', locator: '1234567' })
+  await auto('/watch', { sourceIds: [xs.id, fb.id], minutes: 60, rev: 0 })
+  await automation.tick()
+  const secret = 'fixture-webhook-key-for-test',
+    verifyToken = 'only-for-fixture-verify'
+  for (const kind of ['x', 'facebook']) await call('/api/watch/hooks', { kind, secret, verifyToken })
+  const path = (kind) => '/hooks/watch/' + kind + '/' + wid
+  const post = async (kind, body, signed = true) => {
+    const raw = JSON.stringify(body)
+    const header = kind === 'x' ? 'x-twitter-webhooks-signature-oauth2' : 'x-hub-signature-256'
+    return request(path(kind), raw, {
+      'content-type': 'application/json',
+      [header]: signed
+        ? 'sha256=' +
+          createHmac('sha256', secret)
+            .update(raw)
+            .digest(kind === 'x' ? 'base64' : 'hex')
+        : 'invalid',
+    })
+  }
+  const challenge = await request(
+    path('facebook') + '?hub.mode=subscribe&hub.verify_token=' + verifyToken + '&hub.challenge=123',
+  )
+  assert.equal(challenge.body, '123')
+  assert.equal(
+    (await request(path('x') + '?crc_token=abc')).json().response_token,
+    'sha256=' + createHmac('sha256', secret).update('abc').digest('base64'),
+  )
+  state.now += 16000
+  const body = {
+    data: {
+      event_type: 'post.create',
+      filter: { user_id: '123456' },
+      payload: {
+        author_id: '123456',
+        id: '98765',
+        text: 'New',
+        created_at: new Date(state.now).toISOString(),
+      },
+    },
+  }
+  assert.equal((await post('x', body, false)).statusCode, 403)
+  assert.equal((await call('/api/watch')).items.length, 0)
+  assert.equal((await post('x', body)).statusCode, 200)
+  await post('x', body)
+  assert.equal((await call('/api/watch')).items.length, 1)
+  body.data.filter.user_id = body.data.payload.author_id = '654321'
+  await post('x', body)
+  assert.equal((await call('/api/watch')).items.length, 1)
+  const pageBody = (item) => ({
+    object: 'page',
+    entry: [
+      {
+        id: '1234567',
+        changes: [{ field: 'feed', value: { item, verb: 'add', post_id: '1234567_2' } }],
+      },
+    ],
+  })
+  await post('facebook', pageBody('comment'))
+  const getPage = async () => (await call('/api/watch')).sources.find((s) => s.sid === fb.id)
+  assert.equal((await getPage()).pushAt, 0)
+  await post('facebook', pageBody('post'))
+  assert.equal((await getPage()).nextAt, state.now)
+  state.rows = [row('facebook-2', 0)]
+  await automation.tick()
+  assert.equal((await call('/api/watch')).items.length, 2)
+  assert.doesNotMatch(JSON.stringify(await call('/api/watch')), new RegExp(secret))
+  await call('/api/watch/hooks', { kind: 'x', disable: true })
+  assert.equal((await post('x', body)).statusCode, 404)
+})
+
+test('event → auto schedule → API delivery once across repeated source reads', async (t) => {
+  const { call, auto, automation, delivery, spec, state, source, row } = await setup(t)
+  await auto('/watch', { sourceIds: [source.id], rev: 0, minutes: 1 })
+  await auto('/recipes', { ...spec, frequency: 'watch', approval: 'auto', delayMinutes: 1 })
+  state.rows = [row('first', 1)]
+  await automation.tick()
+  await automation.tick()
+  assert.equal((await call('/api/state')).posts.length, 1)
+  state.now += 60001
+  await automation.tick()
+  await delivery.tick()
+  await delivery.tick()
+  assert.equal(state.out.length, 1)
+  assert.deepEqual(
+    (await call('/api/state')).posts[0].targets.map((t) => t.status),
+    ['published', 'awaiting_manual'],
+  )
+})
+test('editing a source in flight discards the stale read; failed source backs off without blocking another source', async (t) => {
+  const started = Promise.withResolvers(),
+    held = Promise.withResolvers()
+  let calls = 0
+  const { auto, call, state, source, row, automation } = await setup(t, {
+    acquireSource: async ({ source: s }) => {
+      if (s.type === 'publisher_rss') throw Error('private error detail')
+      calls++
+      if (calls === 1) {
+        started.resolve()
+        return held.promise
+      }
+      return [row('new-locator', 1)]
+    },
+  })
+  const bad = await auto('/sources', {
+    name: 'Failing feed',
+    type: 'publisher_rss',
+    locator: 'https://publisher.example/rss',
+  })
+  await auto('/watch', { sourceIds: [source.id, bad.id], rev: 0, minutes: 1 })
+  const before = automation.tick()
+  await started.promise
+  state.now += 100
+  await auto('/sources', {
+    id: source.id,
+    name: 'Moved',
+    type: 'publisher_json',
+    locator: 'https://media.example.org/moved',
+  })
+  held.resolve([row('stale', 1)])
+  await before
+  await automation.tick()
+  const view = await call('/api/watch')
+  assert.deepEqual(
+    view.items.map((i) => i.externalId),
+    ['new-locator'],
+  )
+  const failed = view.sources.find((s) => s.sid === bad.id)
+  assert.equal(failed.status, 'error')
+  assert.ok(failed.nextAt > state.now + 60000)
+  assert.doesNotMatch(failed.detail, /private error/)
 })

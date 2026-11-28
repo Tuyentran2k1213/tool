@@ -43,12 +43,13 @@ export function dayKey(now) {
   return nowISO(now + POLICY.offsetHours * HOUR).split('T')[0]
 }
 export function nextCheck(now, r) {
+  if (r.frequency === 'watch') return 0
   if (r.frequency === 'interval') return now + r.intervalMinutes * TIME.minute
   const at = Date.parse(dayKey(now) + 'T' + r.time + ':00+07:00')
   return at > now ? at : at + TIME.day
 }
 export function cleanRecipe(b, channels, wid) {
-  const frequency = choice(b.frequency || 'daily', ['daily', 'interval'], 'tần suất')
+  const frequency = choice(b.frequency || 'daily', ['daily', 'interval', 'watch'], 'tần suất')
   const time = str(b.time || '08:00', 'giờ', '00:00'.length, true)
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) fail(400, 'Giờ chạy cần có dạng HH:mm.')
   if (!Array.isArray(b.targets) || !b.targets.length || b.targets.length > POLICY.maxTargets)

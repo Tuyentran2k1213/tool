@@ -18,6 +18,8 @@ Mở **http://127.0.0.1:4317** trên cùng máy. Mở tệp `.env` bằng trình
 
 ## Tự động lấy nguồn và chuyển ngữ
 
+Mở **Theo dõi** để chọn nhiều nguồn và nhận bài mới vào một hộp tin. [Thiết lập nguồn, webhook và quy trình khi có bài mới](docs/WATCH.md)
+
 Mở **Tự động hóa** để theo dõi nguồn, xếp hạng bài, viết bản tiếng Việt theo từng tài khoản, dựng phụ đề và giọng Hải Đăng, rồi duyệt hoặc tự động lên lịch. [Hai ví dụ cấu hình và chi phí AI](docs/AUTOMATION.md) · [Các nguồn và mẫu feed video](docs/SOURCES.md)
 
 ## Một lượt vận hành từ đầu đến cuối
@@ -78,4 +80,3 @@ npm --prefix e2e test
 Để phát triển giao diện, chạy API ở cổng mặc định rồi chạy `npm --prefix frontend run dev` từ terminal khác. Mở URL Vite hiển thị trên **127.0.0.1**. Vite proxy API sang cổng 4317.
 
 [Kế hoạch, kiến trúc và bằng chứng nghiên cứu](docs/ARCHITECTURE.md) · [Quy tắc đóng góp](CONTRIBUTING.md) · [Hệ thống thiết kế](DESIGN.md)
-

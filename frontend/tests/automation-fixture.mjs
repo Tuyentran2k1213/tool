@@ -9,7 +9,7 @@ export const automationDeps = {
       url: 'https://publisher.example/weekly',
       title: 'Điểm tin tự động QA',
       body: 'Nội dung nhận từ nguồn kiểm thử.',
-      publishedAt: new Date(Date.now() - 1000).toISOString(),
+      publishedAt: new Date().toISOString(),
       score: 9,
     },
   ],
@@ -34,6 +34,16 @@ export async function verifyAutomation(page, automation, screenshot) {
   const sourceState = await response.json()
   assert(!JSON.stringify(sourceState).includes(dummy), 'Source secret must never be read back')
   assert.deepEqual(sourceState.sources[0].secretKeys, ['feedToken'])
+  await button('Theo dõi').click()
+  await button('Chọn nguồn').click()
+  await page.getByRole('checkbox', { name: /Nguồn QA/ }).check()
+  await button('Lưu').click()
+  await page.getByRole('heading', { name: 'Nguồn đang theo dõi (1)' }).waitFor()
+  await automation.tick()
+  await page.reload()
+  await page.getByRole('link', { name: 'Xem bài gốc' }).waitFor()
+  await screenshot('watch-inbox')
+  await button('Tự động hóa').click()
   await button('Quy trình').click()
   await button('Tạo quy trình').click()
   await modal.getByLabel('Tên', { exact: true }).fill('Nguồn đến lịch QA')

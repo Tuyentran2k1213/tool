@@ -1,7 +1,7 @@
 import type { Id, State, Values } from '../../api'
 import { formatName } from '../../i18n/vi'
 export type Rank = 'latest' | 'hot'
-export type Frequency = 'daily' | 'interval'
+export type Frequency = 'daily' | 'interval' | 'watch'
 export type TargetMode = 'api' | 'manual'
 export interface SourceType {
   id: string

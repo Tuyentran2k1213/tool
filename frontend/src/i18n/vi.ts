@@ -1,4 +1,5 @@
 export const t = {
+  watch: 'Theo dõi',
   automation: 'Tự động hóa',
   operations: 'Theo dõi xuất bản',
   serverPaused:

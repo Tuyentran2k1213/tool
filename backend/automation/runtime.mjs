@@ -1,3 +1,4 @@
+import { createWatch } from './watch.mjs'
 import { acquireSource, downloadPublisherMedia } from '../sources/index.mjs'
 import { mediaCapabilities, runMediaJob, transcribeMedia } from '../media-pipeline.mjs'
 import { createRepository } from './repository.mjs'
@@ -47,6 +48,8 @@ export function createAutomation({
       existing = db
         .prepare("SELECT id FROM auto_polls WHERE recipeId=? AND status IN ('queued','processing')")
         .get(key)
+    if (manual && JSON.parse(r.spec).frequency === 'watch')
+      fail(400, 'Quy trình này được kích hoạt khi nguồn có bài mới.')
     if (existing) return existing
     if (
       manual &&
@@ -77,7 +80,9 @@ export function createAutomation({
         "UPDATE auto_polls SET status='failed',detail=?,claim=NULL,finishedAt=? WHERE status='processing' AND lease<=?",
       ).run('Worker đã ngắt khi đọc nguồn.', now, now)
       for (const r of db
-        .prepare('SELECT * FROM auto_recipes WHERE enabled=1 AND nextAt<=? ORDER BY nextAt LIMIT ?')
+        .prepare(
+          'SELECT * FROM auto_recipes WHERE enabled=1 AND nextAt>0 AND nextAt<=? ORDER BY nextAt LIMIT ?',
+        )
         .all(now, MAX_DUE)) {
         enqueue(r.wid, r.id)
         db.prepare('UPDATE auto_recipes SET nextAt=? WHERE id=?').run(
@@ -146,12 +151,70 @@ export function createAutomation({
       fail(409, 'Danh tính tài khoản đã đổi. Kiểm tra đích và lưu lại quy trình.')
     return bindings
   }
+  function queueItems(r, s, bindings, picked, limit) {
+    const sourceKey = repo.sourceKey(s)
+    const isSeen = db.prepare(
+      'SELECT 1 FROM auto_seen WHERE recipeId=? AND sourceKey=? AND externalId=?',
+    )
+    const fresh = picked.filter((row) => !isSeen.get(r.id, sourceKey, row.externalId))
+    const mark = db.prepare('INSERT OR IGNORE INTO auto_seen VALUES(?,?,?,?)')
+    let count = 0
+    for (const row of fresh) {
+      if (count >= limit) break
+      mark.run(r.id, sourceKey, row.externalId, clock())
+      const result = db
+        .prepare(
+          "INSERT OR IGNORE INTO auto_items VALUES(?,?,?,?,?,?,'queued','',?,'[]',?,'','','',?,?,?,?,0,NULL)",
+        )
+        .run(
+          id(),
+          r.wid,
+          r.id,
+          sourceKey,
+          row.externalId,
+          JSON.stringify(row),
+          row.title,
+          bindings,
+          clock(),
+          clock(),
+          r.rev,
+          s.rev,
+        )
+      count += Number(result.changes)
+    }
+    return count
+  }
+  const watch = createWatch({
+    db,
+    repo,
+    clock,
+    signal: stop.signal,
+    acquire: (source, secrets, signal) => deps.acquireSource({ source, secrets, signal, fetchImpl }),
+    onNew: (wid, s, rows) => {
+      const recipes = db
+        .prepare(
+          "SELECT * FROM auto_recipes WHERE wid=? AND sourceId=? AND enabled=1 AND json_extract(spec,'$.frequency')='watch'",
+        )
+        .all(wid, s.id)
+      for (const r of recipes) {
+        const spec = repo.describeRecipe(r)
+        let bindings
+        try {
+          bindings = verifiedBindings(r, spec)
+        } catch (e) {
+          recipeStatus(r.id, 'failed', safeDetail(e))
+          continue
+        }
+        const count = queueItems(r, s, bindings, rows, rows.length)
+        if (count) recipeStatus(r.id, 'queued', 'Đã nhận ' + count + ' bài mới từ danh sách theo dõi.')
+      }
+    },
+  })
   async function poll(j, signal) {
     const r = repo.recipe(j.wid, j.recipeId),
       spec = repo.describeRecipe(r),
       s = repo.source(j.wid, r.sourceId),
-      source = repo.describe(s),
-      sourceKey = repo.sourceKey(s)
+      source = repo.describe(s)
     try {
       const bindings = verifiedBindings(r, spec)
       source.settings = {
@@ -168,36 +231,8 @@ export function createAutomation({
         if (!owned('auto_polls', j)) return
         if (r.rev !== repo.recipe(j.wid, r.id).rev || s.rev !== repo.source(j.wid, s.id).rev)
           fail(409, changed)
-        const picked = selectItems(rows, spec, new Set(), clock()),
-          isSeen = db.prepare(
-            'SELECT 1 FROM auto_seen WHERE recipeId=? AND sourceKey=? AND externalId=?',
-          )
-        const fresh = picked.filter((row) => !isSeen.get(r.id, sourceKey, row.externalId))
-        const mark = db.prepare('INSERT OR IGNORE INTO auto_seen VALUES(?,?,?,?)')
-        let count = 0
-        for (const row of fresh) {
-          if (count >= spec.itemsPerRun) break
-          mark.run(r.id, sourceKey, row.externalId, clock())
-          const result = db
-            .prepare(
-              "INSERT OR IGNORE INTO auto_items VALUES(?,?,?,?,?,?,'queued','',?,'[]',?,'','','',?,?,?,?,0,NULL)",
-            )
-            .run(
-              id(),
-              j.wid,
-              r.id,
-              sourceKey,
-              row.externalId,
-              JSON.stringify(row),
-              row.title,
-              bindings,
-              clock(),
-              clock(),
-              r.rev,
-              s.rev,
-            )
-          count += Number(result.changes)
-        }
+        const picked = selectItems(rows, spec, new Set(), clock())
+        const count = queueItems(r, s, bindings, picked, spec.itemsPerRun)
         const detail = 'Đọc ' + rows.length + ' mục, chọn ' + count + ' bài mới.',
           status = count ? 'completed' : 'empty'
         db.prepare('UPDATE auto_polls SET status=?,detail=?,finishedAt=?,claim=NULL WHERE id=?').run(
@@ -215,8 +250,8 @@ export function createAutomation({
           "UPDATE auto_polls SET status='failed',detail=?,finishedAt=?,claim=NULL WHERE id=?",
         ).run(detail, clock(), j.id)
         db.prepare(
-          "UPDATE auto_recipes SET lastStatus='failed',lastDetail=?,nextAt=max(nextAt,?) WHERE id=?",
-        ).run(detail, clock() + POLICY.errorBackoff, r.id)
+          "UPDATE auto_recipes SET lastStatus='failed',lastDetail=?,nextAt=max(nextAt,?) WHERE id=? AND rev=?",
+        ).run(detail, clock() + POLICY.errorBackoff, r.id, r.rev)
       }
     }
   }
@@ -347,13 +382,24 @@ export function createAutomation({
   async function tick() {
     if (stop.signal.aborted) return
     maintenance()
-    await work('auto_polls', poll)
-    await work('auto_items', prepare)
+    await Promise.all([
+      watch.tick(),
+      (async () => {
+        await work('auto_polls', poll)
+        await work('auto_items', prepare)
+      })(),
+    ])
   }
   function command(action, b, user) {
     const wid = user.workspaceId
     if (action !== 'review') requireAdmin(user)
-    if (action === 'sources') return repo.saveSource(wid, b)
+    if (action === 'sources')
+      return tx(db, () => {
+        const saved = repo.saveSource(wid, b)
+        watch.resetSource(wid, saved.id)
+        return saved
+      })
+    if (action === 'watch') return watch.save(wid, b)
     if (action === 'ai') return ai.save(wid, b)
     if (action === 'recipes') return repo.saveRecipe(wid, b)
     if (action === 'run') return tx(db, () => enqueue(wid, b.id, true))
@@ -393,11 +439,12 @@ export function createAutomation({
   })
   return {
     state,
+    watch,
     command,
     tick,
     close: async () => {
       stop.abort()
-      await Promise.all(lanes.values())
+      await Promise.all([...lanes.values(), watch.close()])
     },
   }
 }
