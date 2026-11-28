@@ -5,6 +5,9 @@ export const automationText = {
   configureProviderFirst: 'Cấu hình mô hình và khóa ở mục Dịch vụ AI trước khi chạy quy trình này.',
   roiDefinition:
     'Cắt giữ lại vùng đã chọn. Làm mờ áp dụng vào vùng được đánh dấu. Dùng khung hình theo đúng hướng hiển thị.',
+  crawlPreview: 'Đọc thử HTML',
+  crawlChecking: 'Đang đọc trang…',
+  crawlSample: 'Bài đọc được từ trang',
   graphApi: 'Phiên bản Graph API (ví dụ v27.0)',
   languageHelp:
     'Với âm thanh ngoại ngữ, chọn dịch vụ AI để dịch phụ đề hoặc dùng phụ đề tiếng Việt từ nguồn.',

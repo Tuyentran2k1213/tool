@@ -1,5 +1,7 @@
 # Lấy nội dung theo nguồn đã cấu hình
 
+Nguồn **Trang web công khai (crawl HTML)** đọc trực tiếp từ trang tác giả, chuyên mục hoặc kênh công khai. [Thiết lập và đọc thử HTML](WATCH.md#crawl-html-từ-trang-công-khai)
+
 Trong **Tự động hóa**, tạo một nguồn trong đúng workspace. Chọn loại nguồn, nhập địa chỉ hoặc ID, rồi lưu khóa đọc của nguồn. Sau đó tạo quy trình dùng nguồn này, chọn cách xếp hạng, khoảng tuổi bài, số mục mỗi lượt và kênh đích. Bắt đầu bằng chế độ duyệt để kiểm tra nội dung, tệp và tài khoản nhận bài lần đầu.
 
 Một nguồn xác định nơi tìm bài. Tài khoản đích xác định nơi đăng. Ví dụ, để theo dõi ba kênh YouTube cùng chủ sở hữu, tạo ba nguồn theo từng handle. Nếu chủ kênh cần cung cấp video gốc, âm thanh hoặc phụ đề, họ có thể cấp một feed HTTPS dùng cho cả ba kênh. Feed gốc và kết quả API là những nguồn riêng. Muốn xử lý media từ bài tìm qua API, tải tệp gốc vào workspace rồi gắn **ID hoặc liên kết chính xác của bài** trong cấu hình quy trình.

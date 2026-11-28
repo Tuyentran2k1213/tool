@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { request, safeUrl } from '../../api'
 import { t } from '../../i18n/vi'
 import { automationText as m } from '../../i18n/automation'
+import HtmlPreview from './HtmlPreview.vue'
 import SaveForm from '../../settings/SaveForm.vue'
 import KeyEditor from '../../settings/KeyEditor.vue'
 import UiField from '../../shared/UiField.vue'
@@ -30,18 +31,21 @@ const knownSettings = computed(() => {
   if (type.value === 'facebook_page') extras.push({ key: 'apiVersion', label: m.graphApi })
   return [...fields, ...extras.filter((e) => !fields.some((f) => f.key === e.key))]
 })
-async function save(v: FormValues) {
+function sourceSettings() {
   const settings: Record<string, string | number> = { ...props.source?.settings }
   for (const [key, value] of Object.entries(publicEditor.value?.readEdits() || {})) {
     if (value === null) delete settings[key]
     else settings[key] = value
   }
+  return settings
+}
+async function save(v: FormValues) {
   await request('automation/sources', {
     id: props.source?.id,
     type: type.value,
     name: read(v, 'name').trim(),
     locator: read(v, 'locator').trim(),
-    settings,
+    settings: sourceSettings(),
     secrets: secretEditor.value?.readEdits() || {},
   })
   emit('saved')
@@ -81,7 +85,9 @@ async function save(v: FormValues) {
       :fields="knownSettings"
       :values="attrsToValues(source?.settings || {})"
     />
+    <HtmlPreview v-if="type === 'public_html'" :settings="sourceSettings" />
     <KeyEditor
+      v-if="adapter?.secretKeys?.length"
       :key="type + '-secrets'"
       ref="secretEditor"
       secret

@@ -22,6 +22,12 @@ const define = (id, label, locatorLabel, secretKeys, ranking, guide) => ({
   guide,
   available: true,
 })
+const HTML_FIELDS = {
+  cardSelector: 'Khối bài, ví dụ .post-card',
+  linkSelector: 'Liên kết bài, ví dụ .post-link',
+  dateSelector: 'Ngày đăng, ví dụ time',
+  bodySelector: 'Nội dung, ví dụ .excerpt',
+}
 export const providerCatalog = [
   define(
     'publisher_rss',
@@ -31,6 +37,20 @@ export const providerCatalog = [
     BOTH,
     'Bài và enclosure do nhà xuất bản cung cấp. Hot cần điểm do nguồn khai báo.',
   ),
+  {
+    ...define(
+      'public_html',
+      'Trang web công khai (crawl HTML)',
+      'URL trang danh sách hoặc hồ sơ HTTPS',
+      [],
+      ['latest'],
+      'Đọc bài từ HTML và liên kết bài chi tiết. Dùng cho trang công khai có nội dung đọc được từ máy chủ. Có thể lọc đường dẫn bài bằng tiền tố như /news/.',
+    ),
+    fields: [
+      { key: 'pathPrefix', label: 'Tiền tố đường dẫn bài (tùy chọn)' },
+      ...Object.entries(HTML_FIELDS).map(([key, label]) => ({ key, label })),
+    ],
+  },
   define(
     'publisher_json',
     'Feed JSON của nhà xuất bản',
@@ -160,7 +180,7 @@ export function validateSource(source) {
   const raw = source.settings || {}
   if (typeof raw !== 'object' || Array.isArray(raw)) sourceError('Thiết lập nguồn không hợp lệ.')
   let locator = String(source.locator || '').trim()
-  if (isPublisherType(type)) locator = publisherUrl(locator).href
+  if (isPublisherType(type) || type === 'public_html') locator = publisherUrl(locator).href
   else if (
     !locator ||
     locator.length > MAX.locator ||
@@ -171,6 +191,38 @@ export function validateSource(source) {
   const order = raw.order || p.ranking[0]
   if (!p.ranking.includes(order)) sourceError('Nguồn chưa hỗ trợ thứ tự yêu cầu.')
   const settings = { limit: integer(raw.limit, 10, 1, MAX.items), order }
+  if (
+    type === 'public_html' &&
+    [...new URL(locator).searchParams.keys()].some((k) =>
+      /token|signature|password|credential|secret|api.?key/i.test(k),
+    )
+  )
+    sourceError('Nhập URL công khai không chứa khóa truy cập.')
+  if (type === 'public_html') {
+    for (const key of Object.keys(HTML_FIELDS)) {
+      const value = String(raw[key] || '').trim()
+      if (!value) continue
+      if (!/^[.#]?[A-Za-z_][A-Za-z0-9_-]{0,79}$/.test(value))
+        sourceError('Bộ chọn cần là tên thẻ HTML, .class hoặc #id.')
+      settings[key] = value
+    }
+    if (
+      !settings.cardSelector &&
+      (settings.linkSelector || settings.dateSelector || settings.bodySelector)
+    )
+      sourceError('Chọn khối bài trước khi tùy chỉnh các trường bên trong.')
+  }
+  if (type === 'public_html' && raw.pathPrefix) {
+    const prefix = String(raw.pathPrefix).trim()
+    if (
+      !prefix.startsWith('/') ||
+      prefix.startsWith('//') ||
+      /[?#\\\s]/.test(prefix) ||
+      prefix.length > MAX.locator
+    )
+      sourceError('Tiền tố cần là đường dẫn trong cùng website, ví dụ /news/.')
+    settings.pathPrefix = prefix
+  }
   if (type === 'youtube_search') settings.windowDays = integer(raw.windowDays, MAX.week, 1, MAX.year)
   if (type === 'youtube_popular') locator = locator.toUpperCase()
   if (type === 'youtube_search' && raw.regionCode) {

@@ -199,7 +199,16 @@ export function createApp({
   )
   registerWatchHooks({ app, store, watch: automation.watch, requireUser })
   app.get('/api/automation', async (req) => automation.state(requireUser(req).workspaceId))
-  for (const action of ['sources', 'recipes', 'ai', 'run', 'review', 'retry', 'watch']) {
+  for (const action of [
+    'sources',
+    'recipes',
+    'ai',
+    'run',
+    'review',
+    'retry',
+    'watch',
+    'preview-html',
+  ]) {
     app.post('/api/automation/' + action, async (req) =>
       automation.command(action, req.body || {}, requireUser(req)),
     )

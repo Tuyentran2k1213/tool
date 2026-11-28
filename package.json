@@ -25,8 +25,10 @@
     "check": "npm run lint && npm run lint:architecture && npm run lint:dup && npm test && npm run test:go && npm run test:web && npm run build:web"
   },
   "dependencies": {
+    "cheerio": "1.2.0",
     "fastify": "^5.12.8",
     "ipaddr.js": "^2.5.0",
+    "robots-parser": "3.1.2",
     "saxes": "^6.0.0"
   },
   "devDependencies": {

@@ -23,6 +23,13 @@ export async function verifyAutomation(page, automation, screenshot) {
   await button('Nguồn nội dung').click()
   await button('Thêm nguồn').click()
   await modal.getByLabel('Tên', { exact: true }).fill('Nguồn QA')
+  await modal.getByLabel('Loại nguồn').selectOption('public_html')
+  await modal.getByLabel('URL trang danh sách hoặc hồ sơ HTTPS').fill('https://publisher.example/blog')
+  const previewResponse = page.waitForResponse((r) => r.url().endsWith('/api/automation/preview-html'))
+  await button('Đọc thử HTML', modal).click()
+  const previewResult = await previewResponse
+  assert.equal(previewResult.status(), 200, await previewResult.text())
+  await modal.getByRole('link', { name: 'Điểm tin tự động QA' }).waitFor()
   await modal.getByLabel('Loại nguồn').selectOption('publisher_json')
   await modal.getByLabel('URL feed HTTPS').fill('https://publisher.example/news')
   const dummy = randomUUID()

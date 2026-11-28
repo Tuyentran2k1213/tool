@@ -101,6 +101,7 @@ export function pinnedTransport({ lookup = dnsLookup, openRequest = connect } = 
       maxBytes = FEED_BYTES,
       timeout = FEED_TIMEOUT,
       signal: externalSignal,
+      beforeRequest,
     } = {},
   ) {
     let url = publisherUrl(input)
@@ -110,6 +111,7 @@ export function pinnedTransport({ lookup = dnsLookup, openRequest = connect } = 
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (allowedHosts && !allowedHosts.includes(url.hostname))
         sourceError('Host tệp không nằm trong danh sách nhà xuất bản đã cho phép.')
+      if (beforeRequest) await beforeRequest(url, signal)
       let response
       try {
         const pin = await pinnedLookup(url.hostname, signal, lookup)
@@ -136,9 +138,18 @@ export function pinnedTransport({ lookup = dnsLookup, openRequest = connect } = 
         url = publisherUrl(location, url)
         continue
       }
+      if (response.statusCode !== 200) {
+        response.destroy()
+        const code = response.statusCode
+        const message = 'Máy chủ nguồn trả HTTP ' + code + '.'
+        throw Object.assign(new Error(message), {
+          status: 502,
+          publicMessage: message,
+          upstreamStatus: code,
+        })
+      }
       const length = response.headers['content-length']
       if (
-        response.statusCode !== 200 ||
         (length && (!/^\d+$/.test(length) || Number(length) > maxBytes)) ||
         (response.headers['content-encoding'] && response.headers['content-encoding'] !== 'identity')
       ) {
@@ -157,7 +168,7 @@ export function pinnedTransport({ lookup = dnsLookup, openRequest = connect } = 
   }
 }
 const productionGet = pinnedTransport()
-async function consume(body, maxBytes, write, signal) {
+async function consume(body, maxBytes, write, signal, allowEmpty = false) {
   let size = 0
   try {
     for await (const chunk of body) {
@@ -167,23 +178,31 @@ async function consume(body, maxBytes, write, signal) {
       if (size > maxBytes) sourceError('Dữ liệu từ nguồn vượt giới hạn dung lượng.', 413)
       await write(bytes)
     }
-    if (!size) sourceError('Nguồn trả về dữ liệu trống.', 502)
+    if (!size && !allowEmpty) sourceError('Nguồn trả về dữ liệu trống.', 502)
     return size
   } finally {
     body.destroy?.()
   }
 }
-export async function readPublisherFeed(url, { token = '', get = productionGet, signal } = {}) {
+export async function readDocument(
+  url,
+  { get = productionGet, signal, allowEmpty = false, ...options } = {},
+) {
   signal?.throwIfAborted()
-  const res = await get(url, { token, maxBytes: FEED_BYTES, signal })
+  const res = await get(url, { ...options, maxBytes: FEED_BYTES, signal })
   const chunks = []
-  await consume(res.body, FEED_BYTES, (b) => chunks.push(b), signal)
+  await consume(res.body, FEED_BYTES, (b) => chunks.push(b), signal, allowEmpty)
   return {
+    mime: res.mime,
     text: Buffer.concat(chunks)
       .toString('utf8')
       .replace(/^\uFEFF/, ''),
     url: res.url,
   }
+}
+export async function readPublisherFeed(url, options) {
+  const { text, url: finalUrl } = await readDocument(url, options)
+  return { text, url: finalUrl }
 }
 const signatures = Object.freeze({
   png: Buffer.from('89504e470d0a1a0a', 'hex'),

@@ -39,6 +39,36 @@ export function createAutomation({
     transcribeMedia,
     ...automationDeps,
   }
+  const previewUntil = new Map(),
+    previewing = new Set()
+  const PREVIEW_COUNT = 3,
+    SOURCE_UNREADABLE = 422
+  async function previewPage(wid, b) {
+    const now = clock()
+    for (const [k, until] of previewUntil) if (until <= now) previewUntil.delete(k)
+    if (previewUntil.has(wid) || previewing.has(wid)) fail(429, 'Vui lòng chờ trước khi đọc thử lại.')
+    previewUntil.set(wid, now + POLICY.manualCooldown)
+    previewing.add(wid)
+    try {
+      const rows = await deps.acquireSource({
+        source: { type: 'public_html', locator: b.locator, settings: b.settings },
+        fetchImpl,
+        signal: stop.signal,
+      })
+      return {
+        items: rows
+          .slice(0, PREVIEW_COUNT)
+          .map(({ title, url, publishedAt }) => ({ title, url, publishedAt })),
+      }
+    } catch (e) {
+      if (e.publicMessage) fail(e.status >= 500 ? SOURCE_UNREADABLE : e.status, e.publicMessage)
+      if (e.name === 'TimeoutError' || e.name === 'AbortError')
+        fail(408, 'Lượt đọc thử đã hết thời gian hoặc bị hủy.')
+      throw e
+    } finally {
+      previewing.delete(wid)
+    }
+  }
   const stop = new AbortController()
   const recipeStatus = (key, status, detail) =>
     db.prepare('UPDATE auto_recipes SET lastStatus=?,lastDetail=? WHERE id=?').run(status, detail, key)
@@ -399,6 +429,7 @@ export function createAutomation({
         watch.resetSource(wid, saved.id)
         return saved
       })
+    if (action === 'preview-html') return previewPage(wid, b)
     if (action === 'watch') return watch.save(wid, b)
     if (action === 'ai') return ai.save(wid, b)
     if (action === 'recipes') return repo.saveRecipe(wid, b)

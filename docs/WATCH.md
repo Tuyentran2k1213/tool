@@ -7,6 +7,16 @@
 3. Xem **Bài mới** để đọc bản trích, thời gian đăng và mở bản gốc. Giao diện làm mới khoảng 15 giây khi đang mở. Hộp tin hiển thị 100 mục gần nhất và dọn các bài quá 7 ngày theo đợt hằng ngày. Khi đọc lỗi, xem trạng thái cạnh nguồn, sửa quyền hoặc khóa trong **Tự động hóa → Nguồn nội dung**. Hệ thống chờ ít nhất 15 phút trước lượt thử định kỳ sau lỗi.
 4. Nếu muốn biên tập và đăng, vào **Tự động hóa → Tạo quy trình**, chọn một nguồn đang theo dõi, bật quy trình và chọn **Khi nguồn có bài mới**. Thêm tài khoản đích và style, chọn duyệt hoặc tự lên lịch theo độ trễ. Mỗi quy trình chỉ xử lý một lần cho mỗi ID bài của nguồn. Có thể tạo quy trình riêng cho từng nguồn. Khi chỉ theo dõi, hệ thống chưa gọi AI hoặc tạo bài đăng.
 
+## Crawl HTML từ trang công khai
+
+Vào **Theo dõi → Thêm nguồn → Trang web công khai (crawl HTML)**. Dán URL trang tác giả, chuyên mục, kênh hoặc bài chi tiết. Ví dụ, thử `https://t.me/s/telegram` để đọc HTML của kênh Telegram hoặc `https://github.blog/changelog/` với tiền tố `/changelog/`. **Đọc thử HTML** hiển thị tối đa ba bài mẫu cả cũ và mới. Sau khi lưu, chọn nguồn trong **Chọn nguồn** để bắt đầu kiểm tra định kỳ. Việc đọc thử không khởi tạo lịch, gọi AI hay tạo bài đăng.
+
+Mỗi lượt, máy chủ đọc trang đầu và có thể mở tối đa bốn liên kết cùng tên miền. Tiền tố như `/news/` giới hạn đường dẫn của bài. Bộ đọc nhận nội dung từ JSON-LD, thẻ bài viết và metadata HTML, giữ liên kết bài gốc, phần văn bản và ngày xuất bản khi trang cung cấp. Bài có nội dung HTML giống nhau nhưng URL khác nhau có thể được xem là hai bài. Với luồng cần chính xác ngày đăng, bài thiếu ngày sẽ được bỏ qua. Không có webhook cho nguồn HTML. Khoảng cách giữa hai lần kiểm tra, số liên kết ở đầu trang và cách website thay đổi giao diện ảnh hưởng số bài nhận được.
+
+Nếu trang có bố cục riêng, có thể chỉ định **Khối bài**, **Liên kết bài**, **Ngày đăng** và **Nội dung**. Mỗi ô nhận tên thẻ, một lớp CSS hoặc một ID. Ví dụ với mỗi bài nằm trong `.post-card`, điền lần lượt `.post-card`, `.post-link`, `time`, `.excerpt`. Studio chỉ xét các khối khớp trên trang danh sách. Ngày có thể lấy từ thuộc tính `datetime`, `content`, `title` hoặc văn bản ngày mà máy đọc được. Để trống các ô này để dùng nhận diện tự động.
+
+Studio gửi yêu cầu từ server với user-agent `KenhStudio/1.0`, kiểm tra robots.txt và dùng HTML công khai do website trả về. Nếu website yêu cầu đăng nhập, chặn truy cập, chỉ tải nội dung qua JavaScript hoặc cho phép xem hồ sơ nhưng chặn crawler, dùng **Đọc thử HTML** để xem lý do. Trường hợp website chỉ trả trang trống, hệ thống chỉ có thể báo chưa tìm thấy bài. Mỗi workspace có thể đọc thử một lần mỗi 30 giây.
+
 ## Nhận sự kiện sớm hơn chu kỳ quét
 
 - **X** hỗ trợ sự kiện bài mới từ tác giả công khai nếu ứng dụng có quyền X Activity. Nên dùng ID số để nhận đúng tác giả kể cả khi sự kiện thiếu username. Trong **Nhận sự kiện qua webhook**, chọn X, lưu OAuth 2.0 client secret rồi đăng ký URL callback và một subscription cho từng tác giả. X tính phí cho sự kiện đã chuyển. Khi ngừng theo dõi, hủy subscription phía X để ngừng phát sinh phí. [Các bước và ví dụ X](X-WATCH.md)

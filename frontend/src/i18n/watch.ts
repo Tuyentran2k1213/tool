@@ -11,7 +11,7 @@ export const watchText = {
   noItems: 'Chưa có bài mới',
   hint: 'Bài xuất bản sau khi bạn bắt đầu theo dõi sẽ xuất hiện ở đây.',
   permission:
-    'X hỗ trợ tác giả công khai qua API. Facebook hỗ trợ Page mà ứng dụng có quyền đọc. Hồ sơ Facebook cá nhân công khai chưa có kết nối.',
+    'Chọn Trang web công khai (crawl HTML) để đọc bài trực tiếp từ website. Dùng Đọc thử HTML để kiểm tra một URL trước khi theo dõi.',
   limits: 'Chọn tối đa 32 nguồn. Chu kỳ ngắn sẽ dùng nhiều lượt gọi API hơn.',
   fallback: 'Kiểm tra định kỳ',
   lastRead: 'Đọc lần cuối',

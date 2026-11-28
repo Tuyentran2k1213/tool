@@ -592,3 +592,50 @@ test('editing a source in flight discards the stale read; failed source backs of
   assert.ok(failed.nextAt > state.now + 60000)
   assert.doesNotMatch(failed.detail, /private error/)
 })
+
+test('public HTML preview, then timed watch → review without any API token', async (t) => {
+  let article
+  const site = 'https://publisher.example.org'
+  const service = await setup(t, {
+    acquireSource: (opts) =>
+      acquireSource({
+        ...opts,
+        readPage: async (url, opt) => {
+          assert.ok(opt.allowedHosts.includes(new URL(url).hostname))
+          if (url === site + '/robots.txt')
+            return { url, text: 'User-agent: *\nAllow: /', mime: 'text/plain' }
+          await opt.beforeRequest(new URL(url), opt.signal)
+          return { url, text: article, mime: 'text/html' }
+        },
+      }),
+  })
+  const { auto, call, request, automation, spec, state } = service
+  const locator = site + '/author'
+  const markup = (path, date) =>
+    '<article><h2><a href="' +
+    path +
+    '">News</a></h2><time datetime="' +
+    new Date(date).toISOString() +
+    '"></time><p>Content</p></article>'
+  article = markup('/before', state.now - 60000)
+  const preview = await auto('/preview-html', { locator })
+  assert.equal(preview.items[0].url, site + '/before')
+  assert.equal((await request('/api/automation/preview-html', { locator })).statusCode, 429)
+  assert.equal((await call('/api/watch')).items.length, 0)
+  const source = await auto('/sources', { type: 'public_html', name: 'Author', locator })
+  await auto('/watch', { sourceIds: [source.id], minutes: 1, rev: 0 })
+  await auto('/recipes', { ...spec, sourceId: source.id, frequency: 'watch' })
+  await automation.tick()
+  assert.equal((await call('/api/watch')).items.length, 0)
+  state.now += 60001
+  article += markup('/fresh', state.now)
+  await automation.tick()
+  await automation.tick()
+  const latest = (await call('/api/watch')).items
+  assert.equal(latest.length, 1)
+  assert.equal(latest[0].url, site + '/fresh')
+  assert.equal((await auto('')).runs[0].status, 'review')
+  state.now += 60001
+  await automation.tick()
+  assert.equal((await auto('')).runs.length, 1)
+})
