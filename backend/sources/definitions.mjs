@@ -60,6 +60,14 @@ export const providerCatalog = [
     'Nhận bài, tệp gốc, transcript và stem từ manifest được cấp phép.',
   ),
   define(
+    'google_trends',
+    'Google Trends · tìm kiếm đang tăng',
+    'Mã thị trường (VN, US, GB...)',
+    [],
+    BOTH,
+    'Xếp theo thời điểm hoặc lượng tìm kiếm ước tính. Bản nháp kèm liên kết nguồn để người duyệt kiểm tra.',
+  ),
+  define(
     'youtube_channel',
     'YouTube · kênh',
     'Channel ID (UC…) hoặc @handle',
@@ -151,6 +159,7 @@ export const providerCatalog = [
 const publisherTypes = new Set(['publisher_rss', 'publisher_json', 'douyin_feed'])
 export const isPublisherType = (type) => publisherTypes.has(type)
 const pattern = {
+  google_trends: /^[A-Za-z]{2}$/,
   youtube_channel: /^(?:UC[\w-]{22}|@[\p{L}\p{N}_.·-]{1,50})$/u,
   youtube_popular: /^[A-Za-z]{2}$/,
   x_account: /^(?:@?[A-Za-z0-9_]{1,15}|id:\d{1,24})$/,
@@ -224,7 +233,7 @@ export function validateSource(source) {
     settings.pathPrefix = prefix
   }
   if (type === 'youtube_search') settings.windowDays = integer(raw.windowDays, MAX.week, 1, MAX.year)
-  if (type === 'youtube_popular') locator = locator.toUpperCase()
+  if (['youtube_popular', 'google_trends'].includes(type)) locator = locator.toUpperCase()
   if (type === 'youtube_search' && raw.regionCode) {
     if (!/^[a-z]{2}$/i.test(raw.regionCode)) sourceError('Mã vùng YouTube không hợp lệ.')
     settings.regionCode = String(raw.regionCode).toUpperCase()

@@ -92,6 +92,7 @@ export interface Output {
   mediaUrl?: string
 }
 export interface Run {
+  planned?: boolean
   outdated?: boolean
   id: string
   recipeId: string

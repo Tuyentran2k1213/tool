@@ -135,7 +135,7 @@ export function createRepository(store, channels, media, clock) {
       sourceTypes: providerCatalog,
       runs: db
         .prepare(
-          "SELECT id,recipeId,title,json_extract(src,'$.url') sourceUrl,status,detail,targets,mediaUrl,subtitleUrl,postId,createdAt,updatedAt,(recipeRev<>(SELECT rev FROM auto_recipes WHERE id=i.recipeId) OR sourceRev<>(SELECT s.rev FROM auto_recipes r JOIN auto_sources s ON s.id=r.sourceId WHERE r.id=i.recipeId)) AS outdated FROM auto_items i WHERE wid=? ORDER BY createdAt DESC,rowid DESC LIMIT ?",
+          "SELECT id,recipeId,title,json_extract(src,'$.url') sourceUrl,status,detail,targets,mediaUrl,subtitleUrl,postId,createdAt,updatedAt,EXISTS(SELECT 1 FROM plan_rules p WHERE p.recipe=i.recipeId AND json_extract(p.spec,'$.active')=1) AS planned,(recipeRev<>(SELECT rev FROM auto_recipes WHERE id=i.recipeId) OR sourceRev<>(SELECT s.rev FROM auto_recipes r JOIN auto_sources s ON s.id=r.sourceId WHERE r.id=i.recipeId)) AS outdated FROM auto_items i WHERE wid=? ORDER BY createdAt DESC,rowid DESC LIMIT ?",
         )
         .all(wid, POLICY.recentRows)
         .map((r) => ({ ...r, targets: JSON.parse(r.targets), outdated: Boolean(r.outdated) })),

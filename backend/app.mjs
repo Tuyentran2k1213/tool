@@ -198,6 +198,10 @@ export function createApp({
     sendAsset(assets.publicFile(req.params.grant, req.params.id), req, reply),
   )
   registerWatchHooks({ app, store, watch: automation.watch, requireUser })
+  app.get('/api/planner/items/:id', async (req) =>
+    automation.planner.detail(requireUser(req).workspaceId, req.params.id),
+  )
+  app.get('/api/planner', async (req) => automation.planner.state(requireUser(req).workspaceId))
   app.get('/api/automation', async (req) => automation.state(requireUser(req).workspaceId))
   for (const action of [
     'sources',
@@ -208,6 +212,8 @@ export function createApp({
     'retry',
     'watch',
     'preview-html',
+    'plan-rule',
+    'plan-approve',
   ]) {
     app.post('/api/automation/' + action, async (req) =>
       automation.command(action, req.body || {}, requireUser(req)),

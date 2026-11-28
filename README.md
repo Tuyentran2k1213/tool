@@ -18,6 +18,8 @@ Mở **http://127.0.0.1:4317** trên cùng máy. Mở tệp `.env` bằng trình
 
 ## Tự động lấy nguồn và chuyển ngữ
 
+Mở **Kế hoạch nội dung** để lọc bản nháp theo chủ đề, đề xuất lịch 7 ngày và duyệt dần hoặc duyệt nhiều bài. [Thiết lập kế hoạch và nguồn xu hướng](docs/PLANNER.md)
+
 Mở **Theo dõi** để chọn nhiều nguồn và nhận bài mới vào một hộp tin. [Thiết lập nguồn, webhook và quy trình khi có bài mới](docs/WATCH.md)
 
 Mở **Tự động hóa** để theo dõi nguồn, xếp hạng bài, viết bản tiếng Việt theo từng tài khoản, dựng phụ đề và giọng Hải Đăng, rồi duyệt hoặc tự động lên lịch. [Hai ví dụ cấu hình và chi phí AI](docs/AUTOMATION.md) · [Các nguồn và mẫu feed video](docs/SOURCES.md)

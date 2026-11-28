@@ -1,4 +1,5 @@
 export const t = {
+  planner: 'Kế hoạch nội dung',
   watch: 'Theo dõi',
   automation: 'Tự động hóa',
   operations: 'Theo dõi xuất bản',

@@ -2,19 +2,29 @@
 import { computed, ref } from 'vue'
 import { useMutation } from '@tanstack/vue-query'
 import { equal, request, safeUrl, mediaLink, type State } from '../../api'
+import { stamp, ticket, type Draft } from '../planner/model'
+import { p } from '../../i18n/planner'
 import { t, formatName } from '../../i18n/vi'
 import { automationText as m } from '../../i18n/automation'
 import MediaPreview from './MediaPreview.vue'
 import UiButton from '../../shared/UiButton.vue'
 import UiField from '../../shared/UiField.vue'
 import { dateOrBlank, type Run } from './model'
-const props = defineProps<{ run: Run; state: State; admin: boolean }>(),
+const props = defineProps<{
+    run: Run
+    state: State
+    admin: boolean
+    readOnly?: boolean
+    proposal?: Draft
+  }>(),
   emit = defineEmits<{ saved: [] }>()
 const edit = ref(props.run.targets?.map((v) => ({ ...v, body: v.body || v.text || '' })) || []),
   when = ref(''),
   title = ref(props.run.title || ''),
   selected = ref<'' | 'approve' | 'reject' | 'retry'>('')
-const reviewing = computed(() => props.run.status === 'review')
+const reviewing = computed(
+  () => props.run.status === 'review' && !props.readOnly && (!props.run.planned || !!props.proposal),
+)
 const retryable = computed(
   () => props.admin && (props.run.status === 'failed' || (reviewing.value && props.run.outdated)),
 )
@@ -29,6 +39,20 @@ const mutation = useMutation({
     if (decision === 'reject') return request('automation/review', { id: props.run.id, decision })
     const at = when.value ? new Date(when.value) : null
     if (at && (!Number.isFinite(+at) || +at <= Date.now())) throw Error(t.needTime)
+    if (props.proposal)
+      return request('automation/plan-approve', {
+        items: [
+          {
+            ...ticket(props.proposal),
+            title: title.value,
+            targets: edit.value.map((v) => ({
+              accountId: v.accountId,
+              format: v.format,
+              body: v.body,
+            })),
+          },
+        ],
+      })
     return request('automation/review', {
       id: props.run.id,
       decision,
@@ -81,8 +105,14 @@ function send() {
         <MediaPreview v-if="x.mediaUrl && x.mediaUrl !== run.mediaUrl" :value="x.mediaUrl" />
       </div>
     </div>
+    <p v-if="!proposal && run.planned && run.status === 'review'" class="notice">
+      {{ p.plannedReview }}
+    </p>
+    <p v-if="proposal" class="notice">
+      {{ proposal.plannedAt ? p.planned + ' · ' + stamp(proposal.plannedAt) : p[proposal.reason] }}
+    </p>
     <UiField
-      v-if="reviewing"
+      v-else-if="reviewing && !run.planned"
       :label="m.when"
       :hint="t.tz + ' · ' + Intl.DateTimeFormat().resolvedOptions().timeZone"
       ><input type="datetime-local" v-model="when"
@@ -108,9 +138,11 @@ function send() {
         ></template
       ><template v-else
         ><UiButton v-if="reviewing" danger @click="selected = 'reject'">{{ m.reject }}</UiButton
-        ><UiButton v-if="reviewing && !run.outdated" primary @click="selected = 'approve'">{{
-          m.approveLabel
-        }}</UiButton
+        ><UiButton
+          v-if="reviewing && !run.outdated && (proposal ? proposal.plannedAt : !run.planned)"
+          primary
+          @click="selected = 'approve'"
+          >{{ m.approveLabel }}</UiButton
         ><UiButton v-if="retryable" @click="selected = 'retry'">{{ m.retry }}</UiButton></template
       >
     </div>

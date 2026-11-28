@@ -639,3 +639,121 @@ test('public HTML preview, then timed watch → review without any API token', a
   await automation.tick()
   assert.equal((await auto('')).runs.length, 1)
 })
+
+test('topic plans filter before generation, reserve distinct UTC+7 times and approve an explicit batch atomically', async (t) => {
+  const { auto, request, call, state, automation, delivery, spec, row } = await setup(t)
+  state.now = Date.parse(new Date(state.now + 86400000).toISOString().slice(0, 10) + 'T00:00:00+07:00')
+  const r = await auto('/recipes', { ...spec, enabled: false, itemsPerRun: 3 })
+  const rule = {
+    recipeId: r.id,
+    rev: 0,
+    active: true,
+    topic: 'GTA',
+    keywords: ['GTA 6', 'giá vàng'],
+    times: ['09:00', '18:30'],
+    maxHours: 48,
+  }
+  await auto('/plan-rule', rule)
+  assert.equal((await request('/api/automation/plan-rule', rule)).statusCode, 409)
+  assert.equal(
+    (await request('/api/automation/recipes', { ...spec, id: r.id, approval: 'auto' })).statusCode,
+    409,
+  )
+  state.rows = [row('gta 60', 100), row('unrelated', 30), row('GTA 6', 12), row('Giá Vàng', 10)]
+  await auto('/run', r)
+  await automation.tick()
+  await automation.tick()
+  let plan = await call('/api/planner')
+  assert.equal(plan.drafts.length, 2)
+  assert.equal(plan.agenda.length, 14)
+  assert.equal(plan.agenda.filter((a) => a.status === 'review').length, 2)
+  assert.equal((await call('/api/state')).posts.length, 0)
+  const proposals = plan.drafts.map((j) => ({
+    id: j.id,
+    at: j.plannedAt,
+    rev: j.rev,
+    updatedAt: j.updatedAt,
+  }))
+  const wid = (await call('/api/session')).workspace.id
+  assert.throws(
+    () =>
+      automation.command(
+        'plan-approve',
+        { items: proposals },
+        { workspaceId: wid, id: 'other-member', role: 'editor' },
+      ),
+    (e) => e.status === 403,
+  )
+  const times = proposals.map((s) => s.at).sort()
+  assert.deepEqual(times, [state.now + 9 * 3600000, state.now + (18 * 60 + 30) * 60000])
+  assert.equal(
+    (await request('/api/automation/review', { id: proposals[0].id, decision: 'approve' })).statusCode,
+    409,
+  )
+  assert.equal(
+    (
+      await request('/api/automation/plan-approve', {
+        items: [proposals[0], { ...proposals[1], at: 0 }],
+      })
+    ).statusCode,
+    409,
+  )
+  assert.equal((await call('/api/state')).posts.length, 0)
+  const batch = await auto('/plan-approve', { items: proposals })
+  assert.deepEqual(batch, await auto('/plan-approve', { items: proposals }))
+  plan = await call('/api/planner')
+  assert.equal(plan.drafts.length, 0)
+  assert.equal(plan.history.length, 2)
+  assert.deepEqual((await call('/api/state')).posts.map((p) => Date.parse(p.scheduledAt)).sort(), times)
+  state.now = times[0] - 1
+  await delivery.tick()
+  assert.equal(state.out.length, 0)
+  state.now = times[0]
+  await delivery.tick()
+  assert.equal(state.out.length, 1)
+  await call('/api/workspaces', { name: 'Other' })
+  assert.equal((await call('/api/planner')).history.length, 0)
+  assert.equal((await request('/api/planner/items/' + proposals[0].id)).statusCode, 404)
+})
+test('planner respects existing account occupancy, freshness, changed times and late approval', async (t) => {
+  const { auto, call, request, automation, spec, state, row, a } = await setup(t)
+  state.now = Date.parse(new Date(state.now + 86400000).toISOString().slice(0, 10) + 'T08:00:00+07:00')
+  const r = await auto('/recipes', { ...spec, enabled: false })
+  const rule = {
+    recipeId: r.id,
+    rev: 0,
+    active: true,
+    topic: 'Tổng hợp',
+    keywords: [],
+    times: ['09:00', '10:00'],
+    maxHours: 3,
+  }
+  await auto('/plan-rule', rule)
+  await call('/api/posts', {
+    title: 'Other schedule',
+    body: 'existing',
+    scheduledAt: new Date(state.now + 3600000).toISOString(),
+    targets: [{ accountId: a.id, format: 'text', mode: 'manual' }],
+  })
+  state.rows = [row('market', 1)]
+  await auto('/run', r)
+  await automation.tick()
+  const get = async () => (await call('/api/planner')).drafts[0]
+  let d = await get()
+  assert.equal(d.plannedAt, state.now + 2 * 3600000)
+  const stale = { id: d.id, at: d.plannedAt, rev: d.rev, updatedAt: d.updatedAt }
+  await auto('/plan-rule', { ...rule, rev: 1, times: ['10:30'] })
+  assert.equal((await request('/api/automation/plan-approve', { items: [stale] })).statusCode, 409)
+  d = await get()
+  state.now += 4 * 3600000
+  assert.equal((await get()).reason, 'expired')
+  assert.equal(
+    (
+      await request('/api/automation/plan-approve', {
+        items: [{ ...stale, at: d.plannedAt, rev: d.rev }],
+      })
+    ).statusCode,
+    409,
+  )
+  assert.equal((await call('/api/state')).posts.length, 1)
+})

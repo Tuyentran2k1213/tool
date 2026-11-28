@@ -1,8 +1,10 @@
 export type SettingsPage = 'accounts' | 'styles' | 'members' | 'configs' | 'devices' | 'rules'
-export type Page = 'calendar' | 'library' | 'operations' | 'automation' | 'watch' | SettingsPage
+export type Page =
+  'calendar' | 'library' | 'operations' | 'automation' | 'watch' | 'planner' | SettingsPage
 export const contentPages: Page[] = [
   'calendar',
   'library',
+  'planner',
   'watch',
   'automation',
   'operations',

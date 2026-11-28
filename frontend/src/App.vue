@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { t } from './i18n/vi'
 import { equal, type Post } from './api'
 import { useStudio } from './composables/useStudio'
@@ -10,7 +10,6 @@ import CalendarView from './features/calendar/CalendarView.vue'
 import LibraryView from './features/calendar/LibraryView.vue'
 import ComposerForm from './features/posts/ComposerForm.vue'
 import PostDetails from './features/posts/PostDetails.vue'
-import AutomationView from './features/automation/AutomationView.vue'
 import OperationsView from './features/operations/OperationsView.vue'
 import SettingsPanel from './settings/SettingsPanel.vue'
 import IntakePanel from './settings/IntakePanel.vue'
@@ -18,6 +17,8 @@ import UiDialog from './shared/UiDialog.vue'
 import UiButton from './shared/UiButton.vue'
 import UiBrand from './shared/UiBrand.vue'
 import UiField from './shared/UiField.vue'
+const AutomationView = defineAsyncComponent(() => import('./features/automation/AutomationView.vue'))
+const PlannerView = defineAsyncComponent(() => import('./features/planner/PlannerView.vue'))
 function readPage() {
   const hash = location.hash.slice(1) as Page
   return pages.includes(hash) ? hash : 'calendar'
@@ -142,12 +143,10 @@ const activePost = computed(
               <p>{{ t.description[page] }}</p>
             </div>
             <div class="actions">
-              <UiButton icon="library" @click="modal = 'intake'">{{ t.intake }}</UiButton><UiButton
-                primary
-                icon="plus"
-                @click="compose()"
-                >{{ t.newPost }}</UiButton
-              >
+              <UiButton v-if="page === 'library'" icon="planner" @click="navigate('planner')">{{
+                t.planner
+              }}</UiButton><UiButton icon="library" @click="modal = 'intake'">{{ t.intake }}</UiButton
+              ><UiButton primary icon="plus" @click="compose()">{{ t.newPost }}</UiButton>
             </div>
           </header>
           <p v-if="stateQuery.isPending.value" role="status">{{ t.loading }}</p>
@@ -159,6 +158,13 @@ const activePost = computed(
             @open="show"
             @compose="compose()" /><LibraryView v-else :state="state" @open="show"
         /></template>
+        <PlannerView
+          v-else-if="page === 'planner' && session.workspace && session.user"
+          :key="session.workspace.id + ':' + session.user.id"
+          :state="state"
+          :session="session"
+          @setup="navigate('automation')"
+        />
         <AutomationView
           :watch-page="page === 'watch'"
           v-else-if="(page === 'automation' || page === 'watch') && session.workspace && session.user"
@@ -175,7 +181,9 @@ const activePost = computed(
           :initial-account="operationsFilter.accountId"
         />
         <SettingsPanel
-          v-else-if="page !== 'operations' && page !== 'automation' && page !== 'watch'"
+          v-else-if="
+            page !== 'operations' && page !== 'automation' && page !== 'watch' && page !== 'planner'
+          "
           :key="String(session.workspace?.id) + '-' + page"
           :page="page"
           :session="session"

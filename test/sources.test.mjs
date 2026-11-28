@@ -87,7 +87,7 @@ const fileGet =
   async (url) => ({ url, mime, body: Readable.from(bytes) })
 
 test('catalog validates locators, sorting and settings at save time', () => {
-  assert.equal(new Set(providerCatalog.map((x) => x.id)).size, 14)
+  assert.equal(new Set(providerCatalog.map((x) => x.id)).size, 15)
   assert.equal(validateSource(src('youtube_popular', 'vn')).locator, 'VN')
   assert.deepEqual(
     validateSource(src('douyin_items', 'owner', { itemIds: 'aa, aa, bb' })).settings.itemIds,
@@ -549,4 +549,32 @@ test('original download streams into an exclusive file, checks signature, and re
     (e) => e.code === 'EEXIST',
   )
   assert.equal(await readFile(destination, 'utf8'), 'keep')
+})
+
+test('regional trends keep distinct terms with a common feed URL, volume and related source', async () => {
+  const rss = (name, score) =>
+    '<item><title>' +
+    name +
+    '</title><ht:approx_traffic>' +
+    score +
+    '</ht:approx_traffic><link>https://trends.google.com/trending/rss?geo=VN</link><pubDate>Sat, 28 Nov 2026 06:10:00 GMT</pubDate><ht:news_item><ht:news_item_title>Coverage: ' +
+    name +
+    '</ht:news_item_title><ht:news_item_url>https://publisher.example/' +
+    name +
+    '</ht:news_item_url></ht:news_item></item>'
+  const data = await acquireSource({
+    source: src('google_trends', 'vn', { order: 'hot' }),
+    readFeed: async (url) => {
+      assert.match(url, /geo=VN$/)
+      return {
+        url,
+        text: '<rss><channel>' + rss('alpha', '200+') + rss('beta', '2K+') + '</channel></rss>',
+      }
+    },
+  })
+  assert.equal(data.length, 2)
+  assert.equal(data[0].score, 2000)
+  assert.equal(data[0].url, 'https://publisher.example/beta')
+  assert.match(data[0].body, /Coverage: beta/)
+  assert.notEqual(data[1].externalId, data[0].externalId)
 })

@@ -56,7 +56,7 @@ function jsonEntries(raw) {
       }
     })
 }
-function xmlEntries(raw) {
+function xmlEntries(raw, trends = false) {
   const parser = new SaxesParser({ xmlns: false }),
     path = [],
     rows = []
@@ -92,7 +92,10 @@ function xmlEntries(raw) {
     if (node.name.toLowerCase() === 'media:thumbnail') item.imageUrl = attrs.url
   })
   const capture = (text) => {
-    if (item && path.length >= itemDepth + 1) path[itemDepth].text += text
+    if (item && path.length >= itemDepth + 1) {
+      path[itemDepth].text += text
+      if (trends && path.length === itemDepth + 2) path.at(-1).text += text
+    }
   }
   parser.on('text', capture)
   parser.on('cdata', capture)
@@ -104,6 +107,10 @@ function xmlEntries(raw) {
       rows.push(item)
       item = null
       return
+    }
+    if (trends && depth === itemDepth + 2 && path.at(-1)?.name === 'ht:news_item') {
+      if (frame.name === 'ht:news_item_url' && !item.newsUrl) item.newsUrl = frame.text.trim()
+      if (frame.name === 'ht:news_item_title' && !item.newsTitle) item.newsTitle = plainText(frame.text)
     }
     if (depth !== itemDepth + 1) return
     const text = frame.text.trim()
@@ -135,6 +142,16 @@ function xmlEntries(raw) {
       case 'updated':
         if (!item.publishedAt) item.publishedAt = text
         break
+      case 'ht:approx_traffic': {
+        if (trends) {
+          const hit = /^([\d,.]+)([KMB]?)\+?$/i.exec(text)
+          if (hit)
+            item.score =
+              Number(hit[1].replaceAll(',', '')) *
+              ({ K: 1e3, M: 1e6, B: 1e9 }[hit[2].toUpperCase()] || 1)
+        }
+        break
+      }
       case 'score':
         item.score = text
         break
@@ -148,6 +165,23 @@ function xmlEntries(raw) {
   }
   if (!['rss', 'feed'].includes(root)) sourceError('Cần RSS 2.0 hoặc Atom 1.0.')
   return rows
+}
+export async function acquireTrends(source, read = readPublisherFeed, signal) {
+  const feed = await read('https://trends.google.com/trending/rss?geo=' + source.locator, { signal })
+  const rows = xmlEntries(feed.text, true).map((r) => ({
+    ...r,
+    externalId: JSON.stringify([source.locator, r.title, r.publishedAt]),
+    url:
+      r.newsUrl ||
+      'https://trends.google.com/trends/explore?geo=' +
+        source.locator +
+        '&q=' +
+        encodeURIComponent(r.title),
+    body: ['Từ khóa đang tăng tại ' + source.locator + ': ' + r.title, r.newsTitle]
+      .filter(Boolean)
+      .join('\n'),
+  }))
+  return normalizeRows(rows, source.settings)
 }
 export async function acquirePublisher(source, secrets, readFeed = readPublisherFeed, signal) {
   const feed = await readFeed(source.locator, { token: secrets.feedToken || '', signal })

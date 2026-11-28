@@ -1,3 +1,4 @@
+import { createPlanner } from './planner.mjs'
 import { createWatch } from './watch.mjs'
 import { acquireSource, downloadPublisherMedia } from '../sources/index.mjs'
 import { mediaCapabilities, runMediaJob, transcribeMedia } from '../media-pipeline.mjs'
@@ -31,6 +32,7 @@ export function createAutomation({
   const { db } = store,
     repo = createRepository(store, channels, media, clock),
     ai = createAI(store, { fetchImpl, clock })
+  const planner = createPlanner({ db, repo, clock })
   const deps = {
     acquireSource,
     downloadPublisherMedia,
@@ -186,7 +188,11 @@ export function createAutomation({
     const isSeen = db.prepare(
       'SELECT 1 FROM auto_seen WHERE recipeId=? AND sourceKey=? AND externalId=?',
     )
-    const fresh = picked.filter((row) => !isSeen.get(r.id, sourceKey, row.externalId))
+    const rule = planner.rule(r.wid, r.id)
+    const fresh = picked.filter(
+      (row) =>
+        (!rule?.active || planner.matches(rule, row)) && !isSeen.get(r.id, sourceKey, row.externalId),
+    )
     const mark = db.prepare('INSERT OR IGNORE INTO auto_seen VALUES(?,?,?,?)')
     let count = 0
     for (const row of fresh) {
@@ -412,6 +418,7 @@ export function createAutomation({
   async function tick() {
     if (stop.signal.aborted) return
     maintenance()
+    planner.tick()
     await Promise.all([
       watch.tick(),
       (async () => {
@@ -422,7 +429,12 @@ export function createAutomation({
   }
   function command(action, b, user) {
     const wid = user.workspaceId
-    if (action !== 'review') requireAdmin(user)
+    if (!['review', 'plan-approve'].includes(action)) requireAdmin(user)
+    if (action === 'plan-rule') return planner.save(wid, b, user.id)
+    if (action === 'plan-approve')
+      return tx(db, () =>
+        planner.approvals(wid, b, user.id, (j, edits) => schedule(j, context(j).spec, edits)),
+      )
     if (action === 'sources')
       return tx(db, () => {
         const saved = repo.saveSource(wid, b)
@@ -432,7 +444,11 @@ export function createAutomation({
     if (action === 'preview-html') return previewPage(wid, b)
     if (action === 'watch') return watch.save(wid, b)
     if (action === 'ai') return ai.save(wid, b)
-    if (action === 'recipes') return repo.saveRecipe(wid, b)
+    if (action === 'recipes') {
+      if (b.id && planner.rule(wid, b.id)?.active && b.approval === 'auto')
+        fail(409, 'Tạm dừng chủ đề trong Kế hoạch trước khi bật tự đăng.')
+      return repo.saveRecipe(wid, b)
+    }
     if (action === 'run') return tx(db, () => enqueue(wid, b.id, true))
     return tx(db, () => {
       const j = repo.item(wid, b.id)
@@ -455,10 +471,14 @@ export function createAutomation({
       choice(b.decision, ['approve', 'reject'], 'duyệt')
       if (j.status === 'scheduled' && b.decision === 'approve') return { id: j.id, postId: j.postId }
       if (j.status !== 'review') fail(409, 'Bài không ở trạng thái chờ duyệt.')
+      const planRule = planner.rule(wid, j.recipeId)
+      if (planRule?.active && planRule.reviewerId !== user.id)
+        fail(403, 'Chủ đề đã chỉ định người duyệt khác.')
       if (b.decision === 'reject') {
         db.prepare("UPDATE auto_items SET status='rejected',updatedAt=? WHERE id=?").run(clock(), j.id)
         return { id: j.id }
       }
+      if (planRule?.active) fail(409, 'Mở Kế hoạch để duyệt bản nháp theo khung giờ của chủ đề.')
       return schedule(j, context(j).spec, b)
     })
   }
@@ -470,6 +490,7 @@ export function createAutomation({
   })
   return {
     state,
+    planner,
     watch,
     command,
     tick,
