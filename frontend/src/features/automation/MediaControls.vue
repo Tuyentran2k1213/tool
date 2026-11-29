@@ -42,77 +42,107 @@ function region(mode: string) {
           >{{ label }} · {{ props.capabilities[key] ? m.ready : m.notAvailable }}</span
         >
       </div>
-      <p class="hint">{{ m.engineHelp }}</p>
-      <MediaUpload
-        v-model="media.originalId"
-        :label="m.originalId"
-        accept="video/*,image/*"
-        @busy="(v) => busy('original', v)"
-      />
-      <UiField :label="m.language" :hint="m.languageHelp"
-        ><select v-model="media.language">
-          <option value="auto">{{ m.autoLang }}</option>
-          <option value="en">{{ m.en }}</option>
-          <option value="zh">{{ m.zh }}</option>
-          <option value="vi">{{ m.vi }}</option>
+      <UiField :label="m.videoTemplate"
+        ><select v-model="media.template">
+          <option value="original">{{ m.originalTemplate }}</option>
+          <option value="thread_comments">{{ m.threadTemplate }}</option>
         </select></UiField
       >
-      <label class="checkline"
-        ><input type="checkbox" v-model="media.burnSubtitles" />{{ m.burn }}</label
-      >
-      <UiField :label="m.audioMode"
-        ><select v-model="media.audioMode">
-          <option
-            v-for="mode in ['original', 'duck', 'replace', 'stem'] as const"
-            :key="mode"
-            :value="mode"
-          >
-            {{ m[mode] }}
-          </option>
-        </select></UiField
-      >
-      <template v-if="media.audioMode !== 'original'"
-        ><UiField :label="m.voice"
-          ><select v-model="media.voice">
-            <option value="hai_dang">{{ m.voiceLabel }}</option>
-          </select></UiField
-        ></template
-      >
-      <MediaUpload
-        v-if="media.audioMode === 'stem'"
-        v-model="media.stemId"
-        :label="m.stemId"
-        accept="audio/*"
-        @busy="(v) => busy('stem', v)"
-      />
-      <UiField
-        v-if="media.originalId || (media.audioMode === 'stem' && media.stemId)"
-        :label="m.originalFor"
-        :hint="m.originalForHint"
-        ><input v-model.trim="media.originalFor" required
-      /></UiField>
-      <UiField :label="m.cleanup"
-        ><select
-          :value="media.cleanup?.mode || 'keep'"
-          @change="region(($event.target as HTMLSelectElement).value)"
-        >
-          <option value="keep">{{ m.keep }}</option>
-          <option value="delogo">{{ m.delogo }}</option>
-          <option value="crop">{{ m.crop }}</option>
-        </select></UiField
-      >
-      <template v-if="media.cleanup"
-        ><small>{{ m.roiHelp }}</small>
+      <template v-if="media.template === 'thread_comments'">
+        <p class="hint">{{ m.threadHelp }}</p>
+        <MediaUpload
+          v-model="media.backgroundId"
+          :label="m.background"
+          accept="video/*"
+          @busy="(v) => busy('background', v)"
+        />
         <div class="grid2">
-          <UiField v-for="key in ['x', 'y', 'w', 'h'] as const" :key="key" :label="m[key]"
-            ><input
-              v-model.number="media.cleanup[key]"
-              type="number"
-              :min="key === 'w' || key === 'h' ? 1 : 0"
-              required
-          /></UiField></div
-      ></template>
-      <div v-if="media.cleanup" class="hint">{{ m.roiDefinition }}</div>
+          <UiField :label="m.commentCount"
+            ><select v-model.number="media.commentCount">
+              <option v-for="count in [10, 20]" :key="count" :value="count">{{ count }}</option>
+            </select></UiField
+          >
+          <UiField :label="m.commentOrder"
+            ><select v-model="media.commentOrder">
+              <option value="source">{{ m.sourceOrder }}</option>
+              <option value="reactions">{{ m.reactOrder }}</option>
+            </select></UiField
+          >
+        </div>
+      </template>
+      <template v-else>
+        <p class="hint">{{ m.engineHelp }}</p>
+        <MediaUpload
+          v-model="media.originalId"
+          :label="m.originalId"
+          accept="video/*,image/*"
+          @busy="(v) => busy('original', v)"
+        />
+        <UiField :label="m.language" :hint="m.languageHelp"
+          ><select v-model="media.language">
+            <option value="auto">{{ m.autoLang }}</option>
+            <option value="en">{{ m.en }}</option>
+            <option value="zh">{{ m.zh }}</option>
+            <option value="vi">{{ m.vi }}</option>
+          </select></UiField
+        >
+        <label class="checkline"
+          ><input type="checkbox" v-model="media.burnSubtitles" />{{ m.burn }}</label
+        >
+        <UiField :label="m.audioMode"
+          ><select v-model="media.audioMode">
+            <option
+              v-for="mode in ['original', 'duck', 'replace', 'stem'] as const"
+              :key="mode"
+              :value="mode"
+            >
+              {{ m[mode] }}
+            </option>
+          </select></UiField
+        >
+        <template v-if="media.audioMode !== 'original'"
+          ><UiField :label="m.voice"
+            ><select v-model="media.voice">
+              <option value="hai_dang">{{ m.voiceLabel }}</option>
+            </select></UiField
+          ></template
+        >
+        <MediaUpload
+          v-if="media.audioMode === 'stem'"
+          v-model="media.stemId"
+          :label="m.stemId"
+          accept="audio/*"
+          @busy="(v) => busy('stem', v)"
+        />
+        <UiField
+          v-if="media.originalId || (media.audioMode === 'stem' && media.stemId)"
+          :label="m.originalFor"
+          :hint="m.originalForHint"
+          ><input v-model.trim="media.originalFor" required
+        /></UiField>
+        <UiField :label="m.cleanup"
+          ><select
+            :value="media.cleanup?.mode || 'keep'"
+            @change="region(($event.target as HTMLSelectElement).value)"
+          >
+            <option value="keep">{{ m.keep }}</option>
+            <option value="delogo">{{ m.delogo }}</option>
+            <option value="crop">{{ m.crop }}</option>
+          </select></UiField
+        >
+        <template v-if="media.cleanup"
+          ><small>{{ m.roiHelp }}</small>
+          <div class="grid2">
+            <UiField v-for="key in ['x', 'y', 'w', 'h'] as const" :key="key" :label="m[key]"
+              ><input
+                v-model.number="media.cleanup[key]"
+                type="number"
+                :min="key === 'w' || key === 'h' ? 1 : 0"
+                required
+            /></UiField></div
+        ></template>
+        <div v-if="media.cleanup" class="hint">{{ m.roiDefinition }}</div></template
+      >
       <label class="checkline"
         ><input v-model="media.rightsConfirmed" required type="checkbox" />{{ m.rights }}</label
       ></template

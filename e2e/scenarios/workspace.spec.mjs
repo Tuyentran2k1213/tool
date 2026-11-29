@@ -33,6 +33,18 @@ test('Hai kênh cùng nền tảng, chuỗi lịch, bảo mật khóa, lời m�
     await field(page, 'Secret khởi tạo').fill(studio.secret)
     await btn(page, 'Thiết lập quản trị viên').click()
     await expect(page.getByRole('heading', { name: 'Lịch nội dung' })).toBeVisible()
+    await btn(page.locator('main#main'), 'Hướng dẫn bắt đầu').click()
+    await expect(page.getByRole('heading', { name: '1. Chọn tài khoản sẽ đăng' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Mở Facebook và đăng nhập' })).toHaveAttribute(
+      'href',
+      'https://www.facebook.com/login/',
+    )
+    await btn(page.locator('main#main'), 'Nguồn nội dung').click()
+    await btn(page, 'Thêm nguồn').click()
+    const sourceDialog = page.getByRole('dialog')
+    await sourceDialog.getByRole('combobox').first().selectOption('threads_selection')
+    await expect(sourceDialog.getByLabel('Nội dung nguyên văn của bài')).toBeVisible()
+    await page.keyboard.press('Escape')
     await btn(page, 'Tài khoản kênh').click()
     for (const [index, name] of channels.entries()) {
       await btn(page, 'Thêm tài khoản').click()

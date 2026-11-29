@@ -56,7 +56,11 @@ async function save(v: FormValues) {
   if (form.value.media.enabled) {
     const { originalId, stemId, audioMode, originalFor, rightsConfirmed } = form.value.media
     if (!rightsConfirmed) throw Error(m.confirmRights)
-    if ((originalId || (audioMode === 'stem' && stemId)) && !originalFor?.trim())
+    if (
+      form.value.media.template !== 'thread_comments' &&
+      (originalId || (audioMode === 'stem' && stemId)) &&
+      !originalFor?.trim()
+    )
       throw Error(m.originalForHint)
   }
   const media = form.value.media.enabled
@@ -136,7 +140,12 @@ async function save(v: FormValues) {
       </div>
       <p v-if="form.approval === 'auto'" class="notice">{{ m.enableConfirm }}</p>
     </fieldset>
-    <TargetsEditor v-model="form.targets" :state="state" :uses-a-i="form.aiProvider !== 'none'" />
     <MediaControls v-model="form.media" :capabilities="editMedia" @uploading="uploading = $event" />
+    <TargetsEditor
+      v-model="form.targets"
+      :state="state"
+      :video-only="form.media.enabled && form.media.template === 'thread_comments'"
+      :uses-a-i="form.aiProvider !== 'none'"
+    />
   </SaveForm>
 </template>

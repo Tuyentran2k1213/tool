@@ -1,5 +1,6 @@
 export {
   runMediaJob,
+  runCommentReel,
   transcribeMedia,
   mediaCapabilities,
   mediaLimits,

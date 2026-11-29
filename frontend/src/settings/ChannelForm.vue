@@ -83,6 +83,11 @@ async function save(values: FormValues) {
         <option v-for="s in styleChoices" :key="s.id" :value="s.id">{{ s.name }}</option></Field
       ></UiField
     >
+    <div v-if="pid.startsWith('facebook_')" class="actions">
+      <a class="btn" href="https://www.facebook.com/login/" target="_blank" rel="noopener noreferrer">{{
+        t.facebookLogin
+      }}</a>
+    </div>
     <label class="checkline"><input v-model="paused" type="checkbox" />{{ t.paused }}</label>
     <p v-if="platform?.guide" class="notice">
       {{ platform.guide }}

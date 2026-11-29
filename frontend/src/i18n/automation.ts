@@ -1,4 +1,14 @@
 export const automationText = {
+  videoTemplate: 'Mẫu dựng video',
+  originalTemplate: 'Biên tập tệp nguồn',
+  threadTemplate: 'Đọc bài Threads và bình luận',
+  threadHelp:
+    'Giọng Hải Đăng đọc nguyên văn. Video dọc dùng chung cho các tài khoản đích. Khi nguồn có ít bình luận hơn số đã chọn, Studio chỉ đọc những bình luận có thật.',
+  background: 'Video nền dùng lại cho quy trình này',
+  commentCount: 'Số bình luận tối đa',
+  commentOrder: 'Chọn bình luận',
+  sourceOrder: 'Mới nhất từ API / thứ tự nhập',
+  reactOrder: 'Nhiều tương tác nhất (bài tự chọn có số liệu)',
   confirmRights: 'Xác nhận quyền biên tập và phân phối media trước khi lưu.',
   inputTokens: 'Token đầu vào',
   outputTokens: 'Token đầu ra',

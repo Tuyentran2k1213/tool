@@ -1,4 +1,5 @@
 export const glyphs = {
+  guide: 'M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1z M12 6v14',
   planner: 'M3 4h18v16H3z M3 9h18 M9 9v11 M13 13h5 M13 16h3',
   watch: 'M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   automation: 'M14 2L4 14h7l-1 8 10-13h-7z',

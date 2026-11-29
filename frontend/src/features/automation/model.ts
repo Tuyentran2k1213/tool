@@ -51,6 +51,10 @@ export interface Cleanup {
   h: number
 }
 export interface MediaSettings {
+  template?: 'original' | 'thread_comments'
+  commentCount?: number
+  commentOrder?: 'source' | 'reactions'
+  backgroundId?: string
   enabled: boolean
   audioMode: 'original' | 'duck' | 'replace' | 'stem'
   voice: string
@@ -145,6 +149,9 @@ export function getFormats(state: State, platform: string) {
 }
 export const initialMedia = (): MediaSettings => ({
   enabled: false,
+  template: 'original',
+  commentCount: 10,
+  commentOrder: 'source',
   audioMode: 'original',
   voice: 'hai_dang',
   burnSubtitles: false,

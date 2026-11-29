@@ -81,4 +81,14 @@ npm --prefix e2e test
 
 Để phát triển giao diện, chạy API ở cổng mặc định rồi chạy `npm --prefix frontend run dev` từ terminal khác. Mở URL Vite hiển thị trên **127.0.0.1**. Vite proxy API sang cổng 4317.
 
+## Dựng video đọc bài Threads cho nhiều tài khoản
+
+Mở **Hướng dẫn bắt đầu** trong menu Studio. Trang này dẫn đến các biểu mẫu thực tế và liệt kê định dạng video cùng cách gửi của từng nền tảng đang bật. Có thể thử với một nguồn, một video nền và chế độ duyệt trước.
+
+- **Bài tự chọn** nhận liên kết và nội dung dán vào. Mỗi bình luận một dòng, có thể thêm số tương tác theo dạng `42 | Nội dung`. **Bài theo ID** đọc một bài cụ thể bằng token được cấp quyền. **Threads · tìm kiếm** lấy bài theo từ khóa, với TOP ở chế độ bài nổi.
+- Trong quy trình, chọn **Dựng media → Đọc bài Threads và bình luận**. Chọn tối đa 10 hoặc 20 câu trả lời cấp đầu khác nhau. API đọc tối đa 4 trang, mỗi trang 25 bình luận. Xếp theo tương tác chỉ dùng những dòng có số liệu. Thời gian thẻ chữ lấy từ thời lượng từng đoạn giọng Hải Đăng. Lời đọc giữ nguyên ngôn ngữ của nguồn.
+- Mỗi lần dựng tạo một MP4 dọc và một tệp SRT dùng chung cho các đích của bản nháp. Có thể chọn cách đăng thủ công cho từng tài khoản và API cho từng định dạng được hỗ trợ. Đăng nhập Facebook thủ công ngay trên website Facebook. Để nghe thử, vào **Tự động hóa → Kết quả chạy**. Chi tiết bài trong **Kho bài viết** có nút tải tệp, sao chép nội dung, mở kênh và xác nhận đã đăng.
+
+Tham khảo [bộ API Threads của Meta](https://www.postman.com/meta/threads/documentation/dht3nzz/threads-api), [cách hiển thị bình luận trong Shorts](https://support.google.com/youtube/answer/12816427) và [giọng đọc VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS).
+
 [Kế hoạch, kiến trúc và bằng chứng nghiên cứu](docs/ARCHITECTURE.md) · [Quy tắc đóng góp](CONTRIBUTING.md) · [Hệ thống thiết kế](DESIGN.md)

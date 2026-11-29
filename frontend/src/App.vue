@@ -6,6 +6,7 @@ import { useStudio } from './composables/useStudio'
 import { pages, contentPages, type Page } from './shared/view'
 import AuthScreen from './features/auth/AuthScreen.vue'
 import NavigationRail from './shared/NavigationRail.vue'
+import GuideView from './features/GuideView.vue'
 import CalendarView from './features/calendar/CalendarView.vue'
 import LibraryView from './features/calendar/LibraryView.vue'
 import ComposerForm from './features/posts/ComposerForm.vue'
@@ -56,7 +57,9 @@ watch(
     current.value = undefined
   },
 )
-function navigate(p: Page) {
+const automationTab = ref<'recipes' | 'sources' | 'runs'>('recipes')
+function navigate(p: Page, tab: 'recipes' | 'sources' | 'runs' = 'recipes') {
+  automationTab.value = tab
   operationsFilter.value = { status: '', accountId: '' }
   page.value = p
   menu.value = false
@@ -150,14 +153,23 @@ const activePost = computed(
             </div>
           </header>
           <p v-if="stateQuery.isPending.value" role="status">{{ t.loading }}</p>
+          <div v-if="!stateQuery.isPending.value && !state.accounts.length" class="notice between wrap">
+            <span>{{ t.gettingStarted }}</span><UiButton @click="navigate('guide')">{{
+              t.guide
+            }}</UiButton>
+          </div>
           <CalendarView
-            v-else-if="page === 'calendar'"
+            v-if="!stateQuery.isPending.value && page === 'calendar'"
             :state="state"
             :day="day"
             @day="day = $event"
             @open="show"
-            @compose="compose()" /><LibraryView v-else :state="state" @open="show"
+            @compose="compose()" /><LibraryView
+            v-else-if="page === 'library' && !stateQuery.isPending.value"
+            :state="state"
+            @open="show"
         /></template>
+        <GuideView v-else-if="page === 'guide'" :state="state" :admin="admin" @go="navigate" />
         <PlannerView
           v-else-if="page === 'planner' && session.workspace && session.user"
           :key="session.workspace.id + ':' + session.user.id"
@@ -166,6 +178,7 @@ const activePost = computed(
           @setup="navigate('automation')"
         />
         <AutomationView
+          :initial-tab="automationTab"
           :watch-page="page === 'watch'"
           v-else-if="(page === 'automation' || page === 'watch') && session.workspace && session.user"
           :key="String(session.workspace.id) + String(session.user.id) + page"

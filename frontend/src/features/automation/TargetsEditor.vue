@@ -1,25 +1,47 @@
 <script setup lang="ts">
+import { computed, watch } from 'vue'
 import { t } from '../../i18n/vi'
 import { automationText as m } from '../../i18n/automation'
 import { equal, type State } from '../../api'
 import UiButton from '../../shared/UiButton.vue'
 import UiField from '../../shared/UiField.vue'
 import { getFormats, type RecipeTarget } from './model'
-const props = defineProps<{ state: State; usesAI: boolean }>()
+const props = defineProps<{ state: State; usesAI: boolean; videoOnly?: boolean }>()
 const selected = defineModel<RecipeTarget[]>({ required: true })
 const account = (id: string | number) => props.state.accounts.find((a) => equal(a.id, id))
 function platform(target: RecipeTarget) {
   return props.state.platforms.find((p) => p.id === account(target.accountId)?.platform)
 }
+const formats = (pid: string) =>
+  getFormats(props.state, pid).filter(
+    (f) => !props.videoOnly || ['shorts', 'reel', 'video'].includes(f.id),
+  )
+const accounts = computed(() => props.state.accounts.filter((a) => formats(a.platform).length))
+const defaultFormat = (pid: string) => {
+  const options = formats(pid)
+  return (
+    (props.videoOnly && options.find((f) => ['reel', 'shorts'].includes(f.id))?.id) ||
+    options[0]?.id ||
+    ''
+  )
+}
+watch(
+  () => props.videoOnly,
+  (enabled) => {
+    if (!enabled) return
+    for (const target of selected.value) {
+      const pid = account(target.accountId)?.platform || ''
+      if (!formats(pid).some((f) => f.id === target.format)) changeFormat(target, defaultFormat(pid))
+    }
+  },
+)
 function add() {
-  const index = props.state.accounts.findIndex(
-      (a) => !selected.value.some((s) => equal(s.accountId, a.id)),
-    ),
-    a = props.state.accounts[index < 0 ? 0 : index]
+  const index = accounts.value.findIndex((a) => !selected.value.some((s) => equal(s.accountId, a.id))),
+    a = accounts.value[index < 0 ? 0 : index]
   if (!a) return
   selected.value.push({
     accountId: a.id,
-    format: getFormats(props.state, a.platform)[0]?.id || 'text',
+    format: defaultFormat(a.platform),
     mode: 'manual',
     instruction: '',
   })
@@ -28,7 +50,7 @@ function changeAccount(target: RecipeTarget, id: string) {
   const a = account(id)
   if (!a) return
   target.accountId = a.id
-  target.format = getFormats(props.state, a.platform)[0]?.id || 'text'
+  target.format = defaultFormat(a.platform)
   target.mode = 'manual'
 }
 function changeFormat(target: RecipeTarget, format: string) {
@@ -49,7 +71,7 @@ function changeFormat(target: RecipeTarget, format: string) {
             :value="target.accountId"
             @change="changeAccount(target, ($event.target as HTMLSelectElement).value)"
           >
-            <option v-for="a in state.accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+            <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select></UiField
         ><UiField :label="t.format"
           ><select
@@ -57,7 +79,7 @@ function changeFormat(target: RecipeTarget, format: string) {
             @change="changeFormat(target, ($event.target as HTMLSelectElement).value)"
           >
             <option
-              v-for="f in getFormats(state, account(target.accountId)?.platform || '')"
+              v-for="f in formats(account(target.accountId)?.platform || '')"
               :key="f.id"
               :value="f.id"
             >
@@ -83,7 +105,7 @@ function changeFormat(target: RecipeTarget, format: string) {
     </fieldset>
     <p v-if="!state.accounts.length" class="notice">{{ m.noAccounts }}</p>
     <div>
-      <UiButton icon="plus" :disabled="!state.accounts.length || selected.length >= 12" @click="add">{{
+      <UiButton icon="plus" :disabled="!accounts.length || selected.length >= 12" @click="add">{{
         m.newTarget
       }}</UiButton>
     </div>

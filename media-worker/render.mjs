@@ -2,6 +2,7 @@ import { constants } from 'node:fs'
 import { copyFile, lstat, mkdtemp, realpath, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { narration, narrationTimeline } from './comment-timing.mjs'
 import { ass, cuesFor, srt } from './captions.mjs'
 import {
   check,
@@ -152,14 +153,11 @@ function validateOptions(o) {
     check(o[key] === undefined || typeof o[key] === 'boolean', 'Cờ media không hợp lệ.')
   return mode
 }
-async function ttsTrack(cues, dir, signal) {
+async function ttsTrack(cues, dir, signal, synthesized) {
   check(cues.length, 'Cần lời Việt theo thời gian hoặc tệp thuyết minh đã thu.')
-  const { durations, voice } = await speech(
-    'tts',
-    { voice: 'hai_dang', texts: cues.map((c) => c.text) },
-    dir,
-    signal,
-  )
+  const { durations, voice } =
+    synthesized ??
+    (await speech('tts', { voice: 'hai_dang', texts: cues.map((c) => c.text) }, dir, signal))
   check(
     voice === 'Hải Đăng' && Array.isArray(durations) && durations.length === cues.length,
     'Không nhận được đúng preset Hải Đăng.',
@@ -381,6 +379,83 @@ export async function runMediaJob({
       srt: srt(cues),
       voice: usedVoice,
     }
+  })
+}
+export async function runCommentReel({ sourcePath, outputPath, blocks, signal, shorts = false }) {
+  return bounded(signal, async (dir, abort) => {
+    const file = await inputFile(sourcePath),
+      dest = await destination(outputPath),
+      source = await probe(file, abort)
+    check(source.video && !source.image, 'Chọn tệp video chuyển động làm nền.')
+    const phrases = narration(blocks)
+    const synthesized = await speech(
+      'tts',
+      { voice: 'hai_dang', texts: phrases.map((p) => p.text) },
+      dir,
+      abort,
+    )
+    const cues = narrationTimeline(phrases, synthesized.durations),
+      duration = cues.at(-1).end
+    check(
+      duration <= (shorts ? 180 : limits.duration),
+      shorts
+        ? 'Video vượt 3 phút cho YouTube Shorts. Chọn ít bình luận hơn hoặc chuyển sang Video.'
+        : 'Video vượt 15 phút. Hãy giảm số bình luận.',
+    )
+    const track = await ttsTrack(cues, dir, abort, synthesized),
+      out = path.join(dir, 'reel.mp4')
+    await writeFile(path.join(dir, 'captions.ass'), ass(cues, 720, 1280, true))
+    const vf =
+      "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=720:1280,setsar=1,fps=24,boxblur=8:2,eq=brightness=-0.10,ass=filename=captions.ass"
+    await ff(
+      [
+        '-stream_loop',
+        '-1',
+        ...fileArgs(file),
+        '-i',
+        track,
+        '-map',
+        '0:v:0',
+        '-map',
+        '1:a:0',
+        '-vf',
+        vf,
+        '-c:v',
+        'libx264',
+        '-threads',
+        '2',
+        '-preset',
+        'veryfast',
+        '-crf',
+        '23',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:a',
+        'aac',
+        '-movflags',
+        '+faststart',
+        '-t',
+        sec(duration),
+        '-fs',
+        String(limits.bytes),
+        out,
+      ],
+      dir,
+      abort,
+      'Không dựng được video đọc bình luận.',
+    )
+    const final = await probe(out, abort)
+    check(
+      final.audio &&
+        final.width === 720 &&
+        final.height === 1280 &&
+        Math.abs(final.duration - duration) < 0.5 &&
+        (await stat(out)).size < limits.bytes,
+      'Video đầu ra thiếu hình, âm thanh hoặc chưa đủ thời lượng.',
+    )
+    abort.throwIfAborted()
+    await copyFile(out, dest, constants.COPYFILE_EXCL)
+    return { duration: final.duration, srt: srt(cues) }
   })
 }
 export async function transcribeMedia({ sourcePath, language, signal }) {

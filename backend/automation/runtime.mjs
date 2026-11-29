@@ -1,7 +1,8 @@
+import { readThreadReplies } from '../sources/native.mjs'
 import { createPlanner } from './planner.mjs'
 import { createWatch } from './watch.mjs'
 import { acquireSource, downloadPublisherMedia } from '../sources/index.mjs'
-import { mediaCapabilities, runMediaJob, transcribeMedia } from '../media-pipeline.mjs'
+import { mediaCapabilities, runCommentReel, runMediaJob, transcribeMedia } from '../media-pipeline.mjs'
 import { createRepository } from './repository.mjs'
 import { aiProviders, createAI, rewrite } from './ai.mjs'
 import { renderMedia } from './render.mjs'
@@ -37,6 +38,8 @@ export function createAutomation({
     acquireSource,
     downloadPublisherMedia,
     mediaCapabilities,
+    runCommentReel,
+    readThreadReplies,
     runMediaJob,
     transcribeMedia,
     ...automationDeps,
@@ -267,7 +270,9 @@ export function createAutomation({
         if (!owned('auto_polls', j)) return
         if (r.rev !== repo.recipe(j.wid, r.id).rev || s.rev !== repo.source(j.wid, s.id).rev)
           fail(409, changed)
-        const picked = selectItems(rows, spec, new Set(), clock())
+        const picked = ['threads_selection', 'threads_post'].includes(s.type)
+          ? rows
+          : selectItems(rows, spec, new Set(), clock())
         const count = queueItems(r, s, bindings, picked, spec.itemsPerRun)
         const detail = 'Đọc ' + rows.length + ' mục, chọn ' + count + ' bài mới.',
           status = count ? 'completed' : 'empty'
@@ -345,6 +350,13 @@ export function createAutomation({
           wid: j.wid,
           recipe: spec,
           signal,
+          replies: (id) =>
+            deps.readThreadReplies(
+              id,
+              repo.secrets(repo.source(j.wid, source.id)).accessToken,
+              fetchImpl,
+              signal,
+            ),
           stage: (mid) =>
             db.prepare('INSERT INTO auto_staged VALUES(?,?,?,?)').run(mid, j.wid, j.id, j.claim),
         },

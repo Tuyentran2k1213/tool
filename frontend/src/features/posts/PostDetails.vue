@@ -45,6 +45,14 @@ function confirmAction(route: string, id: Id, message: string) {
       <p v-if="j.body" class="preview">{{ j.body }}</p>
       <p v-if="j.detail" class="notice">{{ j.detail }}</p>
       <div class="actions">
+        <a
+          v-if="j.mode === 'manual' && account(j.accountId)?.platform.startsWith('facebook_')"
+          class="btn"
+          href="https://www.facebook.com/login/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >{{ t.facebookLogin }}</a
+        >
         <UiCopy v-if="j.body" :value="j.body" /><a
           v-if="mediaLink(j.mediaUrl)"
           class="btn"

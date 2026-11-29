@@ -49,7 +49,7 @@ defineExpose({ readEdits })
     <div v-for="key in names" :key="key">
       <UiField :label="label(key) + (secret && saved(key) ? ' · ' + t.has : '')">
         <textarea
-          v-if="key === 'replyText' && !secret"
+          v-if="['replyText', 'topic', 'comments'].includes(key) && !secret"
           rows="3"
           :name="key"
           :value="changes[key] ?? values?.[key] ?? ''"

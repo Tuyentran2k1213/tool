@@ -15,6 +15,16 @@ export async function acquireSource({
 }) {
   signal?.throwIfAborted()
   const definition = validateSource(source)
+  if (definition.type === 'threads_selection')
+    return [
+      {
+        externalId: definition.locator,
+        url: definition.locator,
+        title: definition.settings.topic.split('\n')[0].slice(0, 100),
+        body: definition.settings.topic,
+        publishedAt: null,
+      },
+    ]
   const request = signal
     ? (url, options) =>
         fetchImpl(url, { ...options, signal: AbortSignal.any([options.signal, signal]) })

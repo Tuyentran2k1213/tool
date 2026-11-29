@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fail } from '../storage.mjs'
 import { LIMIT } from '../policy.mjs'
+import { parseReplies, commentBlocks } from '../sources/thread-script.mjs'
 import { translateCues } from './ai.mjs'
 
 export async function renderMedia({ ai, ctx, item, source, media, deps, created }) {
@@ -36,6 +37,31 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
     return f.url
   }
   try {
+    if (options.template === 'thread_comments') {
+      const background = media.get(wid, options.backgroundId)
+      if (!background) fail(404, 'Video nền đã bị xóa.')
+      const replies =
+        source.type === 'threads_selection'
+          ? parseReplies(source.settings.comments)
+          : await ctx.replies(item.externalId)
+      const blocks = commentBlocks(item.body, replies, options.commentCount, options.commentOrder)
+      const outputPath = join(dir, 'thread.mp4'),
+        subtitlePath = join(dir, 'thread.srt')
+      const result = await deps.runCommentReel({
+        sourcePath: background.filename,
+        outputPath,
+        blocks,
+        signal,
+        shorts: ctx.recipe.targets.some((t) => t.format === 'shorts'),
+      })
+      await writeFile(subtitlePath, result.srt)
+      return {
+        mediaUrl: await save(outputPath, 'thread.mp4', 'video/mp4'),
+        subtitleUrl: await save(subtitlePath, 'thread.srt', 'application/x-subrip'),
+        mime: 'video/mp4',
+        transcript: blocks.join('\n'),
+      }
+    }
     const input = await resolveInput(
       options.originalId,
       item.mediaUrl || item.imageUrl,

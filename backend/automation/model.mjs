@@ -1,4 +1,5 @@
 import { fail, str } from '../storage.mjs'
+import { commentLimit } from '../sources/thread-script.mjs'
 import { TIME, LIMIT } from '../policy.mjs'
 export const POLICY = Object.freeze({
   minInterval: 5,
@@ -104,6 +105,20 @@ export function cleanRecipe(b, channels, wid) {
 function normalizeMedia(m) {
   if (!m.enabled) return { enabled: false }
   if (m.rightsConfirmed !== true) fail(400, 'Xác nhận quyền chỉnh sửa và đăng lại tệp của nguồn này.')
+  if (m.template === 'thread_comments')
+    return {
+      enabled: true,
+      template: m.template,
+      rightsConfirmed: true,
+      voice: 'hai_dang',
+      backgroundId: str(m.backgroundId, 'video nền', 64, true).replace(/^local:/, ''),
+      commentCount: choice(
+        m.commentCount ?? 10,
+        [commentLimit.short, commentLimit.long],
+        'số bình luận',
+      ),
+      commentOrder: choice(m.commentOrder || 'source', ['source', 'reactions'], 'thứ tự bình luận'),
+    }
   const audioMode = choice(
     m.audioMode || 'original',
     ['original', 'duck', 'replace', 'stem'],

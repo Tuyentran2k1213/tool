@@ -89,6 +89,21 @@ export function createRepository(store, channels, media, clock) {
       key = old?.id || id(),
       spec = cleanRecipe(b, channels, wid),
       s = source(wid, spec.sourceId)
+    if (spec.media.template === 'thread_comments') {
+      if (!['threads_selection', 'threads_post', 'threads_account', 'threads_search'].includes(s.type))
+        fail(400, 'Chọn nguồn Threads cho mẫu đọc bình luận.')
+      if (!spec.targets.every((t) => ['video', 'shorts', 'reel'].includes(t.format)))
+        fail(400, 'Mỗi tài khoản đích cần chọn Video, Shorts hoặc Reel.')
+      if (!media.get(wid, spec.media.backgroundId)?.mime.startsWith('video/'))
+        fail(400, 'Tải video nền vào workspace này.')
+      if (s.type !== 'threads_selection' && spec.media.commentOrder === 'reactions')
+        fail(
+          400,
+          'Nguồn API cung cấp thứ tự trả lời. Để xếp theo số tương tác, chọn nguồn bài tự chọn và nhập số thực tế.',
+        )
+    }
+    if (['threads_selection', 'threads_post'].includes(s.type) && spec.frequency === 'watch')
+      fail(400, 'Bài tự chọn dùng lịch ngày, theo chu kỳ hoặc chạy ngay.')
     if (spec.frequency === 'watch') {
       spec.rank = 'latest'
       if (

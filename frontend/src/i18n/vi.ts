@@ -1,4 +1,7 @@
 export const t = {
+  guide: 'Hướng dẫn bắt đầu',
+  facebookLogin: 'Mở Facebook và đăng nhập',
+  gettingStarted: 'Mới dùng Studio? Bắt đầu bằng cách thêm tài khoản đích rồi tạo bản nháp đầu tiên.',
   planner: 'Kế hoạch nội dung',
   watch: 'Theo dõi',
   automation: 'Tự động hóa',

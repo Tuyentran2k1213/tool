@@ -1,5 +1,7 @@
 import { hostName, publisherUrl, sourceError } from './network.mjs'
 
+import { parseReplies, commentLimit } from './thread-script.mjs'
+
 const MAX = Object.freeze({
   locator: 512,
   items: 50,
@@ -123,6 +125,28 @@ export const providerCatalog = [
     ['latest'],
     'Dùng threads_basic cho chủ token; đọc hồ sơ công khai cần quyền profile discovery.',
   ),
+  {
+    ...define(
+      'threads_selection',
+      'Threads · bài tự chọn',
+      'Liên kết bài trên Threads',
+      [],
+      ['latest'],
+      'Dán nguyên văn chủ đề và mỗi bình luận một dòng theo thứ tự muốn đọc. Có thể nhập số tương tác thực tế ở dạng 12 | Nội dung.',
+    ),
+    fields: [
+      { key: 'topic', label: 'Nội dung nguyên văn của bài' },
+      { key: 'comments', label: 'Bình luận · mỗi dòng một bình luận' },
+    ],
+  },
+  define(
+    'threads_post',
+    'Threads · bài theo ID',
+    'ID số của bài Threads',
+    access,
+    ['latest'],
+    'Lấy nguyên văn một bài đã chọn và đọc trả lời theo quyền của token.',
+  ),
   define(
     'threads_search',
     'Threads · tìm kiếm',
@@ -159,6 +183,8 @@ export const providerCatalog = [
 const publisherTypes = new Set(['publisher_rss', 'publisher_json', 'douyin_feed'])
 export const isPublisherType = (type) => publisherTypes.has(type)
 const pattern = {
+  threads_post: /^\d{1,32}$/,
+  threads_selection: /^https:\/\/(?:www\.)?threads\.(?:net|com)\/@[\w.]+\/post\/[\w-]+\/?$/i,
   google_trends: /^[A-Za-z]{2}$/,
   youtube_channel: /^(?:UC[\w-]{22}|@[\p{L}\p{N}_.·-]{1,50})$/u,
   youtube_popular: /^[A-Za-z]{2}$/,
@@ -189,6 +215,7 @@ export function validateSource(source) {
   const raw = source.settings || {}
   if (typeof raw !== 'object' || Array.isArray(raw)) sourceError('Thiết lập nguồn không hợp lệ.')
   let locator = String(source.locator || '').trim()
+  if (type === 'threads_selection') locator = locator.split(/[?#]/)[0].replace(/\/$/, '')
   if (isPublisherType(type) || type === 'public_html') locator = publisherUrl(locator).href
   else if (
     !locator ||
@@ -207,6 +234,15 @@ export function validateSource(source) {
     )
   )
     sourceError('Nhập URL công khai không chứa khóa truy cập.')
+  if (type === 'threads_selection') {
+    for (const key of ['topic', 'comments']) {
+      if (typeof raw[key] !== 'string' || !raw[key].trim() || raw[key].length > commentLimit.text)
+        sourceError('Điền chủ đề và các bình luận, tối đa 24.000 ký tự mỗi ô.')
+      settings[key] = raw[key].trim()
+    }
+    if (parseReplies(settings.comments).length > commentLimit.candidates)
+      sourceError('Nhập tối đa 100 bình luận mỗi bài.')
+  }
   if (type === 'public_html') {
     for (const key of Object.keys(HTML_FIELDS)) {
       const value = String(raw[key] || '').trim()

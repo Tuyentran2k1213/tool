@@ -50,7 +50,7 @@ export function srt(cues) {
     .map((c, i) => i + 1 + '\n' + stamp(c.start) + ' --> ' + stamp(c.end) + '\n' + c.text + '\n')
     .join('\n')
 }
-export function ass(cues, width, height) {
+export function ass(cues, width, height, cards = false) {
   const size = Math.max(14, Math.round(Math.min(height * 0.06, width * 0.075)))
   const margin = Math.max(10, Math.round(height * 0.06))
   const header = [
@@ -67,6 +67,11 @@ export function ass(cues, width, height) {
       ',&H00FFFFFF,&H00FFFFFF,&H00101010,&H60000000,-1,0,0,0,100,100,0,0,1,2,1,2,12,12,' +
       margin +
       ',1',
+    ...(cards
+      ? [
+          'Style: Card,Noto Sans,44,&H00FFFFFF,&H00FFFFFF,&H10242424,&H50242424,-1,0,0,0,100,100,0,0,3,9,0,5,76,76,0,1',
+        ]
+      : []),
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
   ]
@@ -78,7 +83,12 @@ export function ass(cues, width, height) {
       .replaceAll('}', '｝')
       .replaceAll('\n', '\\N')
     return (
-      'Dialogue: 0,' + stamp(c.start, true) + ',' + stamp(c.end, true) + ',Caption,,0,0,0,,' + visible
+      'Dialogue: 0,' +
+      stamp(c.start, true) +
+      ',' +
+      stamp(c.end, true) +
+      (cards ? ',Card,,0,0,0,,' + c.label + '\\N\\N' : ',Caption,,0,0,0,,') +
+      visible
     )
   })
   return [...header, ...events, ''].join('\n')

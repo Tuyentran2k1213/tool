@@ -207,6 +207,68 @@ test('continuous auto schedule, budget failure, explicit retry and reconfigurati
   await auto('/review', { id: run.id, decision: 'reject' })
   assert.equal((await auto('')).runs[0].status, 'rejected')
 })
+test('selected Threads conversation renders once for multiple video accounts, review and dedup', async (t) => {
+  let renders = 0
+  const { auto, call, request, spec, automation, a, b, state } = await setup(t, {
+    acquireSource,
+    runCommentReel: async ({ blocks, outputPath }) => {
+      renders++
+      assert.deepEqual(blocks, ['Hôm nay thế nào?', 'Rất vui!', 'Hay quá.'])
+      await writeFile(outputPath, 'reel')
+      return { srt: 'Rất vui!' }
+    },
+  })
+  const source = await auto('/sources', {
+    name: 'Đã chọn',
+    type: 'threads_selection',
+    locator: 'https://www.threads.com/@demo/post/abc?x=1',
+    settings: {
+      topic: 'Hôm nay thế nào?',
+      comments: '2 | Hay quá.\n19 | Rất vui!\n1 | hay quá.\nKhông có số',
+    },
+  })
+  const bytes = Buffer.from('testvideo')
+  const upload = (
+    await request('/api/media', bytes, {
+      'content-type': 'video/mp4',
+      'content-length': String(bytes.length),
+    })
+  ).json()
+  const recipe = {
+    ...spec,
+    sourceId: source.id,
+    rank: 'latest',
+    targets: [a, b].map((x) => ({ accountId: x.id, format: 'video', mode: 'manual' })),
+    media: {
+      template: 'thread_comments',
+      backgroundId: upload.url,
+      enabled: true,
+      rightsConfirmed: true,
+      commentCount: 20,
+      commentOrder: 'reactions',
+    },
+  }
+  const invalid = await request('/api/automation/recipes', {
+    ...recipe,
+    media: { ...recipe.media, backgroundId: 'missing' },
+  })
+  assert.equal(invalid.statusCode, 400)
+  const saved = await auto('/recipes', recipe)
+  await auto('/run', saved)
+  await automation.tick()
+  const run = (await auto('')).runs[0]
+  assert.equal(run.status, 'review', run.detail)
+  assert.equal(run.targets.length, 2)
+  assert.ok(run.targets.every((t) => t.mediaUrl === run.mediaUrl))
+  await auto('/review', { id: run.id, decision: 'approve' })
+  assert.equal((await call('/api/state')).posts[0].targets.length, 2)
+  state.now += 61000
+  await auto('/run', saved)
+  await automation.tick()
+  assert.equal((await auto('')).runs.length, 1)
+  assert.equal(renders, 1)
+  assert.equal(state.ai, 0)
+})
 test('authorized original → ASR → timed Vietnamese → render → scoped preview, subtitle and manual calendar', async (t) => {
   let renders = 0
   const { auto, call, request, state, spec, row, automation, b } = await setup(t, {

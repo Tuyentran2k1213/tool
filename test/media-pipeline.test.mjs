@@ -5,7 +5,12 @@ import { execFile } from 'node:child_process'
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { runMediaJob, mediaCapabilities, transcribeMedia } from '../backend/media-pipeline.mjs'
+import {
+  runCommentReel,
+  runMediaJob,
+  mediaCapabilities,
+  transcribeMedia,
+} from '../backend/media-pipeline.mjs'
 import { ass, cuesFor, srt } from '../media-worker/captions.mjs'
 import { executable } from '../media-worker/runtime.mjs'
 
@@ -65,6 +70,22 @@ async function fixture(t) {
   await ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=200:duration=3', bed])
   return { dir, video, voice, bed }
 }
+test(
+  'comment video loops background and includes measured Hải Đăng narration in vertical MP4',
+  { skip: !caps.tts, timeout: 240000 },
+  async (t) => {
+    const f = await fixture(t),
+      dest = join(f.dir, 'comment.mp4')
+    const blocks = ['Bạn thích món nào?', 'Mình thích phở. Còn bạn?', 'Bánh mì nóng rất ngon.']
+    const result = await runCommentReel({ sourcePath: f.video, outputPath: dest, blocks, shorts: true })
+    assert.ok(result.duration > 3)
+    for (const line of ['Bạn thích món nào?', 'Mình thích phở.', 'Còn bạn?', 'Bánh mì nóng rất ngon.'])
+      assert.ok(result.srt.includes(line))
+    const { streams } = await probe(dest)
+    assert.ok(streams.some((s) => s.codec_name === 'h264' && s.width === 720 && s.height === 1280))
+    assert.ok(streams.some((s) => s.codec_name === 'aac'))
+  },
+)
 test('captions preserve Vietnamese and render text as literal content', () => {
   const cues = cuesFor([{ start: 0, end: 1, text: 'Xin chào {\\i1}\nViệt Nam' }], 3)
   assert.match(srt(cues), /00:00:00,000 --> 00:00:01,000/)

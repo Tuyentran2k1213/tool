@@ -23,7 +23,7 @@ import {
   type Provider,
   type AutomationState,
 } from './model'
-const props = defineProps<{ state: State; session: Session; watchPage?: boolean }>()
+const props = defineProps<{ state: State; session: Session; watchPage?: boolean; initialTab?: Tab }>()
 type Tab = 'recipes' | 'sources' | 'providers' | 'runs'
 type Modal =
   | { kind: 'source'; source?: Source }
@@ -31,7 +31,7 @@ type Modal =
   | { kind: 'provider'; provider: Provider }
   | { kind: 'run'; run: Run }
   | { kind: 'execute'; recipe: Recipe }
-const tab = ref<Tab>('recipes'),
+const tab = ref<Tab>(props.initialTab || 'recipes'),
   modal = ref<Modal | null>(null),
   notice = ref('')
 const scope = computed(() => ['workspace', props.session.workspace!.id, props.session.user!.id])

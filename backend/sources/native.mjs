@@ -190,6 +190,32 @@ async function facebook({ locator, settings: s }, secrets, fetchImpl) {
     s,
   )
 }
+export async function readThreadReplies(id, token, fetchImpl, signal) {
+  if (!/^\d{1,32}$/.test(id)) sourceError('ID bài Threads không hợp lệ.')
+  const read = nativeApi(
+    (url, opts) => fetchImpl(url, { ...opts, signal: AbortSignal.any([opts.signal, signal]) }),
+    'https://graph.threads.net/v1.0/',
+    bearer(requireSecret(token)),
+  )
+  const rows = [],
+    cursors = new Set(),
+    pageLimit = 4,
+    pageSize = 25
+  let after
+  for (let page = 0; page < pageLimit; page++) {
+    const result = await read(id + '/replies', {
+      fields: 'id,text,timestamp',
+      reverse: true,
+      limit: pageSize,
+      after,
+    })
+    rows.push(...(result.data || []).map(({ id, text }) => ({ id, text })))
+    after = result.paging?.cursors?.after
+    if (!result.paging?.next || !after || cursors.has(after)) break
+    cursors.add(after)
+  }
+  return rows
+}
 async function threads({ type, locator, settings: s }, secrets, fetchImpl) {
   const read = nativeApi(
     fetchImpl,
@@ -204,6 +230,7 @@ async function threads({ type, locator, settings: s }, secrets, fetchImpl) {
       q: locator,
       search_type: s.order === 'hot' ? 'TOP' : 'RECENT',
     })
+  else if (type === 'threads_post') result = { data: [await read(locator, { fields: params.fields })] }
   else
     result =
       locator === 'me'
@@ -282,6 +309,7 @@ export const nativeSources = {
   facebook_page: facebook,
   threads_account: threads,
   threads_search: threads,
+  threads_post: threads,
   tiktok_account: tiktok,
   douyin_items: douyin,
 }
