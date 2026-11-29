@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { getFormats } from './automation/model'
 import { guide as g } from '../i18n/guide'
+import { sourceQueueGuide as q } from '../i18n/sourceQueueGuide'
 import { t } from '../i18n/vi'
 import { automationText as m } from '../i18n/automation'
 import UiButton from '../shared/UiButton.vue'
@@ -37,14 +38,40 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
     </div>
   </header>
   <div class="stack guide">
+    <section class="panel stack source-guide">
+      <h2>{{ q.title }}</h2>
+      <p>{{ q.intro }}</p>
+      <details v-for="(step, i) in q.steps" :key="step.image" :open="i === 0">
+        <summary>{{ i + 1 }} · {{ step.title }}</summary>
+        <div class="stack">
+          <p v-for="line in step.paragraphs" :key="line">{{ line }}</p>
+          <figure>
+            <a :href="'/guide/' + step.image + '.png'" target="_blank" rel="noopener"
+              ><img :src="'/guide/' + step.image + '.png'" :alt="step.alt" loading="lazy"
+            /></a>
+            <figcaption>{{ step.caption }}</figcaption>
+          </figure>
+        </div>
+      </details>
+      <details>
+        <summary>{{ q.help }}</summary>
+        <ul>
+          <li v-for="line in q.troubleshoot" :key="line">{{ line }}</li>
+        </ul>
+      </details>
+      <div class="actions">
+        <UiButton @click="emit('go', 'library')">{{ q.queueAction }}</UiButton
+        ><UiButton @click="emit('go', 'automation', 'sources')">{{ q.sourceAction }}</UiButton
+        ><UiButton @click="emit('go', 'automation', 'recipes')">{{ q.recipeAction }}</UiButton>
+      </div>
+    </section>
     <section class="panel stack">
       <h2>{{ g.accountsTitle }}</h2>
       <p>{{ g.accounts }}</p>
       <p>{{ g.count }} · {{ state.accounts.length }}</p>
       <p>{{ g.login }}</p>
       <div class="actions">
-        <UiButton @click="emit('go', 'accounts')">{{ t.accounts }}</UiButton
-        ><a
+        <UiButton @click="emit('go', 'accounts')">{{ t.accounts }}</UiButton><a
           class="btn"
           href="https://www.facebook.com/login/"
           target="_blank"
@@ -85,8 +112,9 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
       <p>{{ g.review }}</p>
       <p>{{ g.handoff }}</p>
       <div class="actions">
-        <UiButton @click="emit('go', 'automation', 'runs')">{{ m.runs }}</UiButton
-        ><UiButton @click="emit('go', 'planner')">{{ t.planner }}</UiButton
+        <UiButton @click="emit('go', 'automation', 'runs')">{{ m.runs }}</UiButton><UiButton
+          @click="emit('go', 'planner')"
+          >{{ t.planner }}</UiButton
         ><UiButton @click="emit('go', 'library')">{{ t.library }}</UiButton>
       </div>
     </section>
@@ -107,5 +135,24 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
 .guide .panel > .btn {
   justify-self: start;
   align-self: start;
+}
+.source-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.55rem 0;
+}
+.source-guide figure {
+  margin: 0;
+}
+.source-guide img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid #d4dfd6;
+  border-radius: 0.4rem;
+}
+.source-guide figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.9rem;
 }
 </style>

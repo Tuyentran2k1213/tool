@@ -33,13 +33,14 @@ export function createAutomation({
   store,
   channels,
   posts,
+  postQueue,
   media,
   fetchImpl,
   clock,
   automationDeps = {},
 }) {
   const { db } = store,
-    repo = createRepository(store, channels, media, clock),
+    repo = createRepository(store, channels, media, clock, postQueue),
     ai = createAI(store, { fetchImpl, clock })
   const planner = createPlanner({ db, repo, clock })
   const deps = {
@@ -355,23 +356,34 @@ export function createAutomation({
       body: edits.targets ? changes.get(keyOf(t)) || fail(400, 'Đích duyệt không khớp.') : t.body,
     }))
     const title = str(edits.title ?? j.title, 'tiêu đề', LIMIT.titleLength, true)
-    const at = edits.scheduledAt || new Date(clock() + spec.delayMinutes * TIME.minute).toISOString()
-    const result = posts.route(
-      '/api/posts',
-      {
-        clientRequestId: 'automation:' + j.id,
-        title,
-        body: targets[0].body,
-        sourceUrl: JSON.parse(j.src).url,
-        scheduledAt: at,
-        targets,
-      },
-      { workspaceId: j.wid },
-    )
+    const byAccount = spec.timing === 'account_slots'
+    if (byAccount && edits.scheduledAt) fail(400, 'Luồng này dùng khung giờ riêng của từng tài khoản.')
+    const groups = byAccount ? targets.map((t) => [t]) : [targets]
+    const sourceUrl = JSON.parse(j.src).url
+    let firstPost
+    for (const [index, destinations] of groups.entries()) {
+      const scheduledAt = byAccount
+        ? postQueue.nextAvailable(j.wid, destinations[0].accountId)
+        : edits.scheduledAt || new Date(clock() + spec.delayMinutes * TIME.minute).toISOString()
+      const post = posts.route(
+        '/api/posts',
+        {
+          clientRequestId: 'automation:' + j.id + (byAccount ? ':' + index : ''),
+          title,
+          body: destinations[0].body,
+          sourceUrl,
+          scheduledAt,
+          targets: destinations,
+        },
+        { workspaceId: j.wid },
+      )
+      firstPost ??= post.id
+      if (byAccount) Object.assign(destinations[0], { postId: post.id, scheduledAt })
+    }
     db.prepare(
       "UPDATE auto_items SET status='scheduled',title=?,targets=?,postId=?,detail=?,updatedAt=?,claim=NULL WHERE id=?",
-    ).run(title, JSON.stringify(targets), result.id, 'Đã chuyển sang lịch đăng.', clock(), j.id)
-    return { id: j.id, postId: result.id }
+    ).run(title, JSON.stringify(targets), firstPost, 'Đã chuyển sang lịch đăng.', clock(), j.id)
+    return { id: j.id, postId: firstPost }
   }
   async function prepare(j, signal) {
     const created = []
@@ -438,7 +450,17 @@ export function createAutomation({
         ).run(draft.title, JSON.stringify(targets), asset.mediaUrl, asset.subtitleUrl, clock(), j.id)
         db.prepare('DELETE FROM auto_staged WHERE itemId=? AND claim=?').run(j.id, j.claim)
         const hold = db.prepare('SELECT 1 FROM auto_review_holds WHERE itemId=?').get(j.id)
-        if (spec.approval === 'auto' && spec.enabled && !hold) schedule(repo.item(j.wid, j.id), spec)
+        if (spec.approval === 'auto' && spec.enabled && !hold) {
+          try {
+            tx(db, () => schedule(repo.item(j.wid, j.id), spec))
+          } catch (error) {
+            if (error.code !== 'NO_ACCOUNT_SLOT') throw error
+            db.prepare('UPDATE auto_items SET detail=? WHERE id=?').run(
+              error.message + ' Sau đó duyệt lại bài này.',
+              j.id,
+            )
+          }
+        }
       })
     } catch (e) {
       for (const mid of created) media.discard(j.wid, mid)
@@ -502,6 +524,8 @@ export function createAutomation({
     if (action === 'watch') return watch.save(wid, b)
     if (action === 'ai') return ai.save(wid, b)
     if (action === 'recipes') {
+      if (b.id && planner.rule(wid, b.id)?.active && b.timing === 'account_slots')
+        fail(409, 'Tạm dừng kế hoạch chủ đề trước khi chọn khung giờ tài khoản.')
       if (b.id && planner.rule(wid, b.id)?.active && b.approval === 'auto')
         fail(409, 'Tạm dừng chủ đề trong Kế hoạch trước khi bật tự đăng.')
       return repo.saveRecipe(wid, b)

@@ -129,5 +129,18 @@ export function createPostQueue(db, posts, clock) {
       }
     })
   }
-  return { view, configure, schedule }
+  function nextAvailable(wid, accountId) {
+    const { next } = view(wid, accountId)
+    if (!next) {
+      const account = db
+        .prepare('SELECT name FROM accounts WHERE workspace_id=? AND id=?')
+        .get(wid, accountId)
+      const error = new Error(
+        'Mở Kho bài viết → Hàng chờ theo tài khoản và thêm giờ trống cho ' + account.name + '.',
+      )
+      throw Object.assign(error, { status: 409, code: 'NO_ACCOUNT_SLOT' })
+    }
+    return next
+  }
+  return { view, configure, schedule, nextAvailable }
 }

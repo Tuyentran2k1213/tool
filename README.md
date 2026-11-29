@@ -18,6 +18,8 @@ Mở **http://127.0.0.1:4317** trên cùng máy. Mở tệp `.env` bằng trình
 
 ## Tự động lấy nguồn và chuyển ngữ
 
+Để thiết lập một lần, mở **Hướng dẫn bắt đầu → Từ nguồn đến hàng chờ từng tài khoản** trong Studio. Hướng dẫn có ảnh của năm bước, ví dụ lấy tin mới, ví dụ xếp hạng bài nổi và hai chế độ duyệt. [Hướng dẫn trên Studio](https://tool.allinonecr7.com/#guide) · [Ví dụ cấu hình kèm ảnh](docs/AUTOMATION.md#từ-nguồn-đến-hàng-chờ-từng-tài-khoản)
+
 Mở **Kế hoạch nội dung** để lọc bản nháp theo chủ đề, đề xuất lịch 7 ngày và duyệt dần hoặc duyệt nhiều bài. [Thiết lập kế hoạch và nguồn xu hướng](docs/PLANNER.md)
 
 Mở **Theo dõi** để chọn nhiều nguồn và nhận bài mới vào một hộp tin. [Thiết lập nguồn, webhook và quy trình khi có bài mới](docs/WATCH.md)

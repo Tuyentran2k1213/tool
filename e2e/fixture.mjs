@@ -15,7 +15,8 @@ async function reservePort() {
 }
 
 export const test = base.extend({
-  studio: async ({ browserName }, use) => {
+  publisherRows: [null, { option: true }],
+  studio: async ({ browserName, publisherRows }, use) => {
     expect(browserName).toBe('chromium')
     await access(new URL('../frontend/dist/index.html', import.meta.url))
     const port = await reservePort()
@@ -28,6 +29,16 @@ export const test = base.extend({
       dir,
       origin,
       scheduler: false,
+      ...(publisherRows
+        ? {
+            automationDeps: {
+              acquireSource: async ({ source }) => {
+                expect(source.locator).toBe('https://example.org/game-feed.json')
+                return publisherRows.map((row) => ({ ...row, publishedAt: new Date().toISOString() }))
+              },
+            },
+          }
+        : {}),
       fetchImpl: async (url) => {
         outbound.push(new URL(url).hostname)
         throw new Error('Fixture does not contact providers.')

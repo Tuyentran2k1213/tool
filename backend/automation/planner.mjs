@@ -61,6 +61,11 @@ export function createPlanner({ db, repo, clock }) {
     if (b.active && !old?.active && rules(wid).filter((r) => r.active).length >= MAX_RULES)
       fail(400, 'Workspace đã đạt giới hạn 32 kế hoạch chủ đề.')
     if (typeof b.active !== 'boolean') fail(400, 'Chọn trạng thái kế hoạch.')
+    if (b.active && JSON.parse(r.spec).timing === 'account_slots')
+      fail(
+        409,
+        'Quy trình đang dùng khung giờ tài khoản. Chọn lịch theo độ trễ trước khi bật kế hoạch chủ đề.',
+      )
     if (b.active && JSON.parse(r.spec).approval !== 'review')
       fail(400, 'Chọn quy trình ở chế độ chờ duyệt.')
     const times = values(b.times, MAX_TIMES, '00:00'.length, 'giờ đăng').sort()

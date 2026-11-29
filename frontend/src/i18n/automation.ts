@@ -1,4 +1,13 @@
 export const automationText = {
+  timing: 'Cách chọn giờ đăng',
+  openQueue: 'Mở Kho bài viết ở thẻ mới',
+  accountSlots: 'Khung giờ riêng của từng tài khoản',
+  delayTiming: 'Sau một khoảng thời gian',
+  slotHelp:
+    'Đặt ngày và giờ ở Kho bài viết → Hàng chờ theo tài khoản. Khi xếp lịch, mỗi bản cho một đích sẽ lấy một giờ trống của tài khoản đó.',
+  slotReview:
+    'Khi xác nhận duyệt, Studio lấy giờ trống kế tiếp của từng tài khoản. Bạn có thể sửa nội dung riêng cho từng đích ở trên.',
+  assignedTime: 'Giờ đã xếp ban đầu (Việt Nam)',
   videoTemplate: 'Mẫu dựng video',
   originalTemplate: 'Biên tập tệp nguồn',
   threadTemplate: 'Đọc bài và bình luận',

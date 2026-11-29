@@ -2,6 +2,16 @@
 
 Mở **Tự động hóa** bằng tài khoản chủ nhóm hoặc quản trị viên. Quy trình chạy tại server ngay cả khi bạn đóng trình duyệt. Biên tập viên có thể duyệt, sửa nội dung từng đích và chọn giờ đăng. Mỗi workspace có bộ nguồn, quyền đọc, model, hạn mức và hàng đợi riêng.
 
+## Từ nguồn đến hàng chờ từng tài khoản
+
+1. Trong **Phong cách**, tạo hai mẫu `Tin nhanh · {body}` và `{body} Bạn sẽ tham gia chứ?`. Gán lần lượt cho kênh X “Bản tin Game” và nhóm “Cộng đồng Game” trong **Tài khoản kênh**. Mở **Kho bài viết → Hàng chờ theo tài khoản**, lưu khung giờ 09:00 cho X và 19:30 cho nhóm vào các ngày cần đăng. [Xem ảnh lịch tuần](../frontend/public/guide/account-hours.png)
+2. Trong **Tự động hóa → Nguồn nội dung**, thêm nguồn của bạn. Ví dụ dùng **Feed JSON của nhà xuất bản** với URL thật do ban tổ chức cung cấp. Chọn **Mới nhất** cho feed thông thường hoặc **Nổi bật** nếu feed cung cấp điểm. [Xem ảnh địa chỉ nguồn](../frontend/public/guide/source-address.png)
+3. Tạo quy trình và bật lịch. Ví dụ chọn **Theo chu kỳ**, mỗi 15 phút, **Nổi bật**, tìm trong 48 giờ, lấy 1 mục mỗi lượt. Với RSS bạn cũng có thể lấy tin mới hằng ngày lúc 07:00. Để phản ứng khi phát hiện bài mới, bật nguồn tương thích trong **Theo dõi** và chọn **Khi nguồn có bài mới**. [Xem ảnh cách chọn bài](../frontend/public/guide/source-ranking.png)
+4. Chọn **Khung giờ riêng của từng tài khoản**. Chọn **Duyệt trước khi lên lịch** hoặc **Tự động đưa vào lịch**. Thêm hai tài khoản vào danh sách đích, chọn định dạng và cách gửi của từng tài khoản. Lưu quy trình. [Xem ảnh cấu hình xuất bản](../frontend/public/guide/publish-settings.png)
+5. Trong chế độ duyệt, mở **Kết quả chạy → Duyệt kết quả**. Chỉnh từng bản rồi xác nhận. Một bài được duyệt lúc 08:00 có thể vào 09:00 và 19:30 cùng ngày nếu hai chỗ còn trống. Với tự động, việc chọn giờ diễn ra khi xử lý xong. Trên mỗi tài khoản, Studio bỏ qua các phút đã có bài và tạo một lịch riêng cho mỗi đích. Đích API gửi khi đến hạn, đích thủ công chờ thao tác đăng. [Xem ảnh hai phiên bản](../frontend/public/guide/review-versions.png)
+
+Nếu cần hai chế độ duyệt khác nhau, tạo hai quy trình cùng nguồn, mỗi quy trình nhận một tài khoản. Muốn điều chỉnh lịch của bài đã xếp, mở bài trong Kho bài viết. Thay giờ tuần sẽ áp dụng cho các lần xếp tiếp theo.
+
 ## Ví dụ 1 · Mỗi sáng lấy tin từ một tài khoản X
 
 1. Trong **Kênh**, thêm các tài khoản đích. Chọn mẫu riêng cho từng tài khoản, chẳng hạn mẫu dành cho Page là `{body}\n\nTheo dõi {account} để xem lịch thi đấu.` Dùng xuống dòng thực khi nhập mẫu.

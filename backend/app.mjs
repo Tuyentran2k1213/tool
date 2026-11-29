@@ -67,6 +67,7 @@ export function createApp({
   const posts = createPosts(db, channels, delivery, media)
   const postQueue = createPostQueue(db, posts, clock)
   const automation = createAutomation({
+    postQueue,
     store,
     channels,
     posts,

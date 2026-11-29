@@ -101,6 +101,8 @@ const title = computed(() => {
 })
 const statusText = (key: string) => m.statuses[key as keyof typeof m.statuses] || key
 const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.name || id
+const usesSlots = (id: string) =>
+  data.value.recipes.some((r) => r.id === id && r.timing === 'account_slots')
 </script>
 <template>
   <header class="page-head">
@@ -219,6 +221,7 @@ const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.
                 ? m.daily + ' ' + r.time
                 : r.intervalMinutes + ' ' + m.minutesUnit,
             r.approval === 'auto' ? m.auto : m.review,
+            r.timing === 'account_slots' ? m.accountSlots : '',
             r.enabled && r.nextAt ? m.nextRun + ' ' + dateOrBlank(r.nextAt) : '',
             r.lastDetail,
           ]
@@ -294,6 +297,7 @@ const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.
     /><RunReview
       v-else-if="modal.kind === 'run'"
       :run="modal.run"
+      :account-slots="usesSlots(modal.run.recipeId)"
       :state="state"
       :admin="admin"
       @saved="saved()"

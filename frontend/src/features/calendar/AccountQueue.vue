@@ -58,6 +58,15 @@ const drafts = computed(() =>
     (p) => !p.scheduledAt && p.targets.length === 1 && equal(p.targets[0].accountId, props.account),
   ),
 )
+const upcoming = computed(() =>
+  props.posts
+    .filter(
+      (p) =>
+        p.scheduledAt &&
+        p.targets.some((j) => equal(j.accountId, props.account) && j.status === 'scheduled'),
+    )
+    .sort((a, b) => a.scheduledAt!.localeCompare(b.scheduledAt!)),
+)
 const save = useMutation({
   mutationFn: () =>
     request<Slots>('post-queue/settings', {
@@ -138,6 +147,17 @@ async function reload() {
               : q.noRoom
       }}
     </p>
+    <div>
+      <h3>{{ q.scheduled }} · {{ upcoming.length }}</h3>
+      <p>
+        {{ q.autoHelp }} <a href="/#guide" target="_blank" rel="noopener">{{ q.guide }}</a>
+      </p>
+      <ul v-if="upcoming.length">
+        <li v-for="p in upcoming" :key="p.id">
+          {{ localTime.format(new Date(p.scheduledAt!)) }} · {{ p.title }}
+        </li>
+      </ul>
+    </div>
     <div>
       <h3>{{ q.drafts }}</h3>
       <p>{{ q.hint }}</p>

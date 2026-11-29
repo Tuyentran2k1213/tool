@@ -97,6 +97,7 @@ export function cleanRecipe(b, channels, wid) {
     dailyBudget: integer(b.dailyBudget, POLICY.recipeDefault, 0, POLICY.maxCalls, 'hạn mức AI'),
     aiProvider: str(b.aiProvider || 'none', 'AI', 32, true),
     approval: choice(b.approval || 'review', ['review', 'auto'], 'chế độ duyệt'),
+    timing: choice(b.timing ?? 'delay', ['delay', 'account_slots'], 'lịch xuất bản'),
     delayMinutes: integer(b.delayMinutes, 0, 0, POLICY.maxDelay, 'độ trễ đăng'),
     targets,
     media,

@@ -14,6 +14,7 @@ const props = defineProps<{
     run: Run
     state: State
     admin: boolean
+    accountSlots?: boolean
     readOnly?: boolean
     proposal?: Draft
   }>(),
@@ -92,7 +93,7 @@ function send() {
     >
     <template v-if="reviewing"
       ><UiField :label="t.title"><input v-model.trim="title" maxlength="240" required /></UiField>
-      <p class="hint">{{ m.reviewedHint }}</p></template
+      <p v-if="!accountSlots" class="hint">{{ m.reviewedHint }}</p></template
     >
     <div v-if="edit.length">
       <h3>{{ m.output }}</h3>
@@ -102,6 +103,7 @@ function send() {
           {{ formatName(x.format || 'text') }}</strong
         ><UiField v-if="reviewing" :label="m.editBody"><textarea v-model="x.body" rows="3" /></UiField>
         <p v-else class="preview">{{ x.body }}</p>
+        <small v-if="x.scheduledAt">{{ m.assignedTime }} · {{ stamp(x.scheduledAt) }}</small>
         <MediaPreview v-if="x.mediaUrl && x.mediaUrl !== run.mediaUrl" :value="x.mediaUrl" />
       </div>
     </div>
@@ -111,6 +113,7 @@ function send() {
     <p v-if="proposal" class="notice">
       {{ proposal.plannedAt ? p.planned + ' · ' + stamp(proposal.plannedAt) : p[proposal.reason] }}
     </p>
+    <p v-else-if="accountSlots && reviewing" class="notice">{{ m.slotReview }}</p>
     <UiField
       v-else-if="reviewing && !run.planned"
       :label="m.when"

@@ -1,4 +1,8 @@
 export const queueText = {
+  scheduled: 'Bài đang chờ đến giờ đăng',
+  guide: 'Xem hướng dẫn có ảnh',
+  autoHelp:
+    'Để tự thêm bài, mở Tự động hóa → Quy trình, chọn nguồn và chọn Khung giờ riêng của từng tài khoản.',
   title: 'Hàng chờ theo tài khoản',
   intro: 'Chọn tài khoản để xem giờ đăng và xếp bản nháp.',
   pick: 'Chọn tài khoản đăng',

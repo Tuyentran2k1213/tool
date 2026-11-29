@@ -140,7 +140,18 @@ async function save(v: FormValues) {
             <option value="review">{{ m.review }}</option>
             <option value="auto">{{ m.auto }}</option>
           </select></UiField
-        ><UiField :label="m.delay"
+        ><UiField :label="m.timing"
+          ><select v-model="form.timing">
+            <option value="delay">{{ m.delayTiming }}</option>
+            <option value="account_slots">{{ m.accountSlots }}</option>
+          </select></UiField
+        >
+      </div>
+      <p v-if="form.timing === 'account_slots'" class="notice">
+        {{ m.slotHelp }} <a href="/#library" target="_blank" rel="noopener">{{ m.openQueue }}</a>
+      </p>
+      <div v-else>
+        <UiField :label="m.delay"
           ><input v-model.number="form.delayMinutes" type="number" min="0" max="10080" required
         /></UiField>
       </div>

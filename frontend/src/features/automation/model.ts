@@ -83,6 +83,7 @@ export interface Recipe {
   dailyBudget: number
   aiProvider: string
   approval: 'review' | 'auto'
+  timing?: 'delay' | 'account_slots'
   delayMinutes: number
   targets: RecipeTarget[]
   media: MediaSettings
@@ -91,6 +92,8 @@ export interface Recipe {
   lastDetail?: string
 }
 export interface Output {
+  scheduledAt?: string
+  postId?: string
   accountId: Id
   format?: string
   body?: string
@@ -176,6 +179,7 @@ export const newRecipe = (sourceId: string): Omit<Recipe, 'id'> => ({
   dailyBudget: 5,
   aiProvider: 'none',
   approval: 'review',
+  timing: 'delay',
   delayMinutes: 10,
   targets: [],
   media: initialMedia(),

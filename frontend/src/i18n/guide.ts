@@ -1,5 +1,6 @@
 export const guide = {
-  intro: 'Từ một liên kết hoặc danh sách bài nổi đến video đã nghe thử và duyệt.',
+  intro:
+    'Cấu hình nguồn, văn phong và giờ đăng cho từng kênh. Chọn các bước bên dưới để xem ví dụ có ảnh hoặc hướng dẫn dựng video hội thoại.',
   accountsTitle: '1. Chọn tài khoản sẽ đăng',
   accounts:
     'Thêm một kênh cho mỗi tài khoản đích. Đặt tên dễ phân biệt và dán liên kết đúng kênh, Page hoặc nhóm.',

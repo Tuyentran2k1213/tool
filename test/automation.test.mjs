@@ -111,6 +111,129 @@ async function setup(t, overrides = {}) {
   })
   return { auto, call, request, spec, row, state, source, a, b, dir, ...svc }
 }
+for (const [approval, rank] of [
+  ['auto', 'hot'],
+  ['review', 'latest'],
+]) {
+  test('recurring source to independent account slots / ' + approval, async (t) => {
+    const { auto, call, request, state, spec, row, automation, delivery, a, b } = await setup(t)
+    const day = new Date(state.now + 2 * 86_400_000).toISOString().slice(0, 10)
+    state.now = Date.parse(day + 'T07:00:00+07:00')
+    const recipe = { ...spec, approval, rank, timing: 'account_slots' }
+    const settings = (id, times) =>
+      call('/api/post-queue/settings', {
+        accountId: id,
+        revision: 0,
+        days: [0, 1, 2, 3, 4, 5, 6],
+        times,
+      })
+    assert.equal((await request('/api/automation/recipes', recipe)).statusCode, 409)
+    await settings(a.id, ['09:00', '12:00'])
+    await settings(b.id, ['19:00'])
+    await call('/api/posts', {
+      title: 'Occupied',
+      body: 'Existing',
+      scheduledAt: day + 'T09:00:22+07:00',
+      targets: [{ accountId: a.id, format: 'text', mode: 'manual' }],
+    })
+    const r = await auto('/recipes', recipe)
+    state.rows = [row('top', 99, 60000), row('latest', 5)]
+    state.now += 5 * 60000
+    await automation.tick()
+    const read = async () => (await auto('')).runs[0]
+    const initial = await read()
+    const slug = rank === 'hot' ? 'top' : 'latest'
+    assert.ok(initial.sourceUrl.endsWith('/' + slug))
+    if (approval === 'review') {
+      assert.equal(initial.status, 'review', initial.detail)
+      assert.equal((await call('/api/state')).posts.length, 1)
+      const edit = {
+        id: initial.id,
+        decision: 'approve',
+        targets: initial.targets.map((v) => ({ ...v, body: v.body + '!' })),
+      }
+      assert.equal(
+        (await request('/api/automation/review', { ...edit, scheduledAt: day + 'T13:00:00+07:00' }))
+          .statusCode,
+        400,
+      )
+      const responses = await Promise.all([auto('/review', edit), auto('/review', edit)])
+      assert.deepEqual(responses[0], responses[1])
+    }
+    const run = await read()
+    assert.equal(run.status, 'scheduled', run.detail)
+    const posts = (await call('/api/state')).posts
+    assert.equal(posts.length, 3)
+    assert.equal(new Set(run.targets.map((v) => v.postId)).size, 2)
+    const suffix = approval === 'review' ? '!' : ''
+    for (const [i, [aid, time, text]] of [
+      [a.id, '12:00', 'Kênh 1 | Original ' + slug],
+      [b.id, '19:00', 'Original ' + slug + ' #game'],
+    ].entries()) {
+      const link = run.targets[i],
+        post = posts.find((p) => p.id === link.postId)
+      assert.equal(post.scheduledAt, new Date(day + 'T' + time + ':00+07:00').toISOString())
+      assert.equal(link.scheduledAt, post.scheduledAt)
+      assert.equal(post.targets.length, 1)
+      assert.equal(post.targets[0].accountId, aid)
+      assert.equal(post.targets[0].body, text + suffix)
+    }
+    state.rows = [row(slug, 99)]
+    state.now += 5 * 60000
+    await automation.tick()
+    assert.equal((await auto('')).runs.filter((i) => i.recipeId === r.id).length, 1)
+    state.now = Date.parse(day + 'T19:00:01+07:00')
+    await delivery.tick()
+    await delivery.tick()
+    assert.equal(state.out.length, 1)
+    const delivered = (await call('/api/state')).posts
+    assert.deepEqual(
+      run.targets.map((v) => delivered.find((p) => p.id === v.postId).targets[0].status),
+      ['published', 'awaiting_manual'],
+    )
+  })
+}
+test('new watch item retains both versions for review when the second account has no slot', async (t) => {
+  const { state, spec, row, source, a, b, call, auto, request, automation, dir } = await setup(t)
+  const configure = (accountId) =>
+    call('/api/post-queue/settings', {
+      accountId,
+      days: [1, 2, 3, 4, 5],
+      times: ['18:30'],
+      revision: 0,
+    })
+  await configure(a.id)
+  await configure(b.id)
+  await auto('/watch', { sourceIds: [source.id], rev: 0, minutes: 1 })
+  const recipe = await auto('/recipes', {
+    ...spec,
+    frequency: 'watch',
+    approval: 'auto',
+    timing: 'account_slots',
+  })
+  await automation.tick()
+  const db = new DatabaseSync(join(dir, 'studio.sqlite'))
+  try {
+    db.prepare('DELETE FROM account_post_slots WHERE account_id=?').run(b.id)
+  } finally {
+    db.close()
+  }
+  state.now += 2 * 60000
+  state.rows = [row('fresh', 5)]
+  await automation.tick()
+  await automation.tick()
+  const item = (await auto('')).runs.find((j) => j.recipeId === recipe.id)
+  assert.equal(item.status, 'review', item.detail)
+  assert.match(item.detail, /Kênh 2/)
+  assert.equal(item.targets.length, 2)
+  assert.equal((await call('/api/state')).posts.length, 0)
+  const approval = { id: item.id, decision: 'approve' }
+  assert.equal((await request('/api/automation/review', approval)).statusCode, 409)
+  await configure(b.id)
+  await auto('/review', approval)
+  assert.equal((await call('/api/state')).posts.length, 2)
+  assert.equal(state.ai, 0)
+})
 test('top-ranked feed → Vietnamese per target → edited approval → exactly one API post and one manual handoff', async (t) => {
   const { auto, call, state, spec, row, automation, delivery, request, dir } = await setup(t)
   await auto('/ai', { provider: 'openai', model: 'fixture', secret: 'private-llm-key', limit: 3 })

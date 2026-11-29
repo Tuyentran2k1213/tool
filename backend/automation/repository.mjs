@@ -5,7 +5,7 @@ import { cleanRecipe, nextCheck, POLICY } from './model.mjs'
 import { canReadComments, isPinned } from '../sources/conversation-links.mjs'
 import { aiProviders } from './ai.mjs'
 
-export function createRepository(store, channels, media, clock) {
+export function createRepository(store, channels, media, clock, postQueue) {
   const { db } = store
   db.exec(`CREATE TABLE IF NOT EXISTS auto_sources(id TEXT PRIMARY KEY,wid TEXT,name TEXT,type TEXT,locator TEXT,settings TEXT,encrypted TEXT,rev INTEGER);
  CREATE INDEX IF NOT EXISTS auto_sources_workspace ON auto_sources(wid);
@@ -91,6 +91,9 @@ export function createRepository(store, channels, media, clock) {
       key = old?.id || id(),
       spec = cleanRecipe(b, channels, wid),
       s = source(wid, spec.sourceId)
+    if (spec.enabled && spec.timing === 'account_slots') {
+      for (const aid of new Set(spec.targets.map((t) => t.accountId))) postQueue.nextAvailable(wid, aid)
+    }
     if (spec.media.template === 'thread_comments') {
       if (!canReadComments(s.type)) fail(400, 'Chọn nguồn có hỗ trợ đọc bình luận.')
       if (!spec.targets.every((t) => ['video', 'shorts', 'reel'].includes(t.format)))
