@@ -24,6 +24,16 @@ Dùng tên miền HTTPS có chứng chỉ được máy trạm tin cậy, đặt
 
 Mỗi bản ghép nằm ở một thư mục theo ID thiết bị. Trên Windows, xem `%LOCALAPPDATA%\KenhStudio\agents\<device-id>`. Trên Linux/macOS, xem `~/.local/share/kenh-studio/agents/<device-id>`. Trên máy dùng chung, mỗi người nên dùng tài khoản hệ điều hành của mình. Có thể phân công một hoặc nhiều kênh cho một máy. Phần đăng thủ công có thể dùng hồ sơ trình duyệt riêng cho từng chủ kênh để tránh đăng nhầm.
 
+## Đăng bằng phiên Chrome trên máy
+
+Trong Studio, mở **Hướng dẫn bắt đầu → Bắt đầu từ con số 0** để xem từng bước tạo tài khoản, thêm kênh, ghép máy và cài OpenClaw. Khi ghép, chọn **Mở Chrome profile đã chọn** để cấu hình ngay trong terminal. Trên máy đã ghép, mở **Máy kết nối → chỉnh máy → Lệnh chạy trên máy đã ghép** và sao chép lệnh đúng hệ điều hành.
+
+1. Điền địa chỉ HTTPS cụ thể của hồ sơ, Page hoặc nhóm vào **Liên kết kênh hoặc nhóm** trước khi xếp lịch. Lịch mới lưu lại đích và danh tính của tài khoản.
+2. Mở Chrome đang đăng nhập, xem `chrome://version` và lấy đoạn cuối của **Profile Path**, chẳng hạn `Profile 2`. Chạy `configure-browser`, chọn số tài khoản và số thư mục profile, kiểm tra tên và URL rồi xác nhận bằng `YES`. Chạy lại cho mỗi kênh. Liên kết nằm trong `profiles.json` cạnh agent. Phiên Chrome vẫn nằm trên máy.
+3. Giữ `run` chạy trong phiên desktop. Agent chuẩn bị bài đã đến lịch trong `handoffs` cạnh agent, tải tệp Studio theo quyền của bài, kiểm tra lại cấu hình, xin lượt mở duy nhất trên server rồi mở Chrome và phiếu nội dung. Tệp dùng URL bên ngoài có liên kết trên phiếu để bạn kiểm tra và tải. Bạn có thể xóa thư mục của bài sau khi hoàn tất.
+4. X và Bluesky hỗ trợ trình soạn điền sẵn cho bài chữ hoặc liên kết ngắn. Đích khác mở trang đã gắn. Bạn sao chép chữ, chọn tệp trên phiếu, đối chiếu người đăng rồi bấm Đăng. Một profile có thể đã chuyển danh tính ngay bên trong nền tảng. Kiểm tra avatar và tên người đăng trên trang.
+5. Lượt mở đã cấp được lưu bền trên server. Khi hai agent nhận cùng lịch, chỉ một máy được mở. Nếu mất phản hồi hoặc Chrome không khởi chạy, kiểm tra Studio, phiếu và trang đích trước khi làm tiếp. Đổi giờ hoặc sửa bài đã bàn giao giữ dấu bàn giao cũ cho cùng bài, tài khoản và định dạng. Thao tác mở để bài ở trạng thái chờ đăng thủ công.
+
 ## Lệnh của agent
 
 Chạy trong thư mục thiết bị. Trên Windows, thay `./kenh-agent` bằng `.\kenh-agent.exe`.

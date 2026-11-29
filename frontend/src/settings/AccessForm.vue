@@ -16,7 +16,8 @@ const os = ref<'windows' | 'unix'>('windows'),
   inviteUrl = ref('')
 const commands = ref<{ windows: string; unix: string } | null>(null)
 const accountIds = ref(asIds(props.device?.accountIds)),
-  openClaw = ref(false)
+  openClaw = ref(false),
+  browser = ref(false)
 const initial =
   props.mode === 'invite' ? { email: '', role: 'editor' } : { name: props.device?.name || '' }
 const schema =
@@ -27,6 +28,17 @@ const schema =
       })
     : z.object({ name: props.device ? z.string() : required(limit.device) })
 const output = computed(() => commands.value?.[os.value] || inviteUrl.value)
+const deviceCommand = ref<'configure-browser' | 'run' | 'setup-openclaw'>('configure-browser')
+const localCommand = computed(() => {
+  const id = String(props.device?.id || '')
+  if (!/^[a-f0-9-]{36}$/.test(id)) return ''
+  return os.value === 'windows'
+    ? '& (Join-Path $env:LOCALAPPDATA "KenhStudio/agents/' +
+        id +
+        '/kenh-agent.exe") ' +
+        deviceCommand.value
+    : '"$HOME/.local/share/kenh-studio/agents/' + id + '/kenh-agent" ' + deviceCommand.value
+})
 async function save(v: FormValues) {
   if (props.mode === 'invite') {
     const r = await request<{ token: string; expiresAt: string }>('members', {
@@ -45,6 +57,7 @@ async function save(v: FormValues) {
       name: read(v, 'name'),
       accountIds: accountIds.value,
       installOpenClaw: openClaw.value,
+      ...(browser.value ? { configureBrowser: true } : {}),
     })
     commands.value = { windows: r.windows, unix: r.unix }
     expires.value = r.expiresAt
@@ -84,6 +97,23 @@ async function save(v: FormValues) {
       >
     </template>
     <template v-else>
+      <details v-if="device && localCommand">
+        <summary>{{ m.localCommands }}</summary>
+        <UiField :label="m.system"
+          ><select v-model="os">
+            <option value="windows">{{ t.windows }}</option>
+            <option value="unix">{{ t.unix }}</option>
+          </select></UiField
+        >
+        <UiField :label="m.command"
+          ><select v-model="deviceCommand">
+            <option value="configure-browser">{{ m.mapChrome }}</option>
+            <option value="run">{{ m.monitor }}</option>
+            <option value="setup-openclaw">{{ t.claw }}</option>
+          </select></UiField
+        >
+        <CopyValue :value="localCommand" />
+      </details>
       <UiField v-if="!device" :label="t.name"
         ><Field name="name" required :maxlength="limit.device"
       /></UiField>
@@ -94,6 +124,9 @@ async function save(v: FormValues) {
           ><input v-model="accountIds" type="checkbox" :value="String(a.id)" />{{ a.name }}</label
         >
       </fieldset>
+      <label v-if="!device" class="checkline"
+        ><input v-model="browser" type="checkbox" />{{ m.chromeHandoff }}</label
+      >
       <label v-if="!device" class="checkline"
         ><input v-model="openClaw" type="checkbox" />{{ t.claw }}</label
       >

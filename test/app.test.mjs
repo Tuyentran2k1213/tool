@@ -143,6 +143,105 @@ test('per-account slots reserve whole minutes, preserve media and roll back a mi
   assert.equal((await call('/api/post-queue/' + a, undefined, owner)).status, 404)
   assert.equal((await queue(a, [first])).status, 404)
 })
+test('browser handoff authenticates device media, rejects changed destination and opens once across devices and edits', async (t) => {
+  const { call, owner, delivery, dir, app } = await harness(t)
+  const save = async (path, body) => {
+    const r = await call('/api/' + path, body, owner)
+    assert.equal(r.status, 200, JSON.stringify(r.data))
+    return r.data
+  }
+  const channel = {
+    name: 'Group A',
+    platform: 'facebook_group',
+    url: 'https://www.facebook.com/groups/groupa',
+  }
+  const { id: aid } = await save('accounts', channel)
+  const { id: other } = await save('accounts', {
+    ...channel,
+    name: 'Other',
+    url: 'https://www.facebook.com/groups/groupb',
+  })
+  const image = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6K0AAAAASUVORK5CYII=',
+    'base64',
+  )
+  const upload = await app.inject({
+    method: 'POST',
+    url: '/api/media',
+    headers: {
+      host: '127.0.0.1:4317',
+      cookie: owner,
+      'content-type': 'image/png',
+      'x-filename': 'poster.png',
+    },
+    payload: image,
+  })
+  assert.ok(upload.statusCode < 300, upload.body)
+  const target = { accountId: aid, format: 'photo', mode: 'manual', mediaUrl: upload.json().url }
+  const input = {
+    title: 'Meetup',
+    body: 'A',
+    scheduledAt: new Date(Date.now() - 1000).toISOString(),
+    targets: [target],
+  }
+  const { id: pid } = await save('posts', input)
+  await delivery.tick()
+  const find = async () => (await save('state')).posts.find((p) => p.id === pid).targets[0]
+  const job = await find()
+  const db = new DatabaseSync(join(dir, 'studio.sqlite'))
+  try {
+    const session = (await call('/api/session', undefined, owner)).data
+    const { createHash, randomBytes } = await import('node:crypto')
+    const device = (name, id) => {
+      const token = randomBytes(32).toString('base64url')
+      db.prepare(
+        'INSERT INTO agent_devices(id,workspace_id,owner_id,name,token_hash,expires_at,created_at,account_ids) VALUES(?,?,?,?,?,?,?,?)',
+      ).run(
+        name,
+        session.workspace.id,
+        session.user.id,
+        name,
+        createHash('sha256').update(token).digest('hex'),
+        0,
+        0,
+        JSON.stringify([id]),
+      )
+      return (path, body) =>
+        call('/api/device-agent/browser/' + path, body, null, {
+          headers: { authorization: 'Bearer ' + token },
+        })
+    }
+    const one = device('desk1', aid),
+      two = device('desk2', aid),
+      outside = device('desk3', other)
+    const binding = (await one('accounts')).data.accounts[0]
+    assert.equal(binding.url, channel.url)
+    assert.deepEqual(Object.keys(binding).sort(), ['id', 'key', 'name', 'platform', 'url'])
+    const read = async (path, agent = one) => await agent(path + '/' + job.id)
+    assert.equal((await read('media', outside)).status, 404)
+    assert.equal((await read('item', outside)).status, 404)
+    assert.equal((await read('media')).headers['content-type'], 'image/png')
+    const open = (agent, key = binding.key, id = job.id) => agent('open/' + id, { accountId: aid, key })
+    assert.equal((await open(one, 'wrong')).status, 409)
+    assert.equal((await open(outside)).status, 404)
+    const outcomes = await Promise.all([open(one), open(two), open(one)])
+    assert.equal(outcomes.filter((r) => r.data.open === true).length, 1)
+    assert.equal((await find()).status, 'awaiting_manual')
+    assert.deepEqual((await two('jobs/' + aid)).data.jobs, [])
+    await save('posts', { ...input, id: pid })
+    await delivery.tick()
+    const edited = await find()
+    assert.notEqual(edited.id, job.id)
+    assert.equal((await open(two, binding.key, edited.id)).data.open, false)
+    await save('accounts', { ...channel, id: aid, url: 'https://www.facebook.com/groups/changed' })
+    assert.equal((await one('item/' + edited.id)).status, 409)
+    assert.equal((await one('media/' + edited.id)).status, 409)
+    db.prepare('DELETE FROM agent_devices WHERE id=?').run('desk1')
+    assert.equal((await one('accounts')).status, 401)
+  } finally {
+    db.close()
+  }
+})
 async function harness(t, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kenh-test-'))
   const { beforeBoot, ...config } = options

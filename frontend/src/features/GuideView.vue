@@ -1,14 +1,31 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, nextTick } from 'vue'
+import { deviceGuide as d } from '../i18n/deviceGuide'
 import { getFormats } from './automation/model'
 import { guide as g } from '../i18n/guide'
 import { sourceQueueGuide as q } from '../i18n/sourceQueueGuide'
 import { t } from '../i18n/vi'
 import { automationText as m } from '../i18n/automation'
 import UiButton from '../shared/UiButton.vue'
+import GuidePhoto from '../shared/GuidePhoto.vue'
 import type { Page } from '../shared/view'
 import type { State } from '../api'
 const props = defineProps<{ state: State; admin: boolean }>()
+const selected = ref<{ image: string; alt: string; caption: string } | null>(null)
+const preview = ref<HTMLDialogElement>()
+const enlarged = ref(false)
+let opener: HTMLElement | null = null
+async function showImage(step: NonNullable<typeof selected.value>, event: MouseEvent) {
+  opener = event.currentTarget as HTMLElement
+  selected.value = step
+  enlarged.value = false
+  await nextTick()
+  preview.value?.showModal()
+}
+function closeImage() {
+  selected.value = null
+  opener?.focus()
+}
 const destinations = computed(() =>
   props.state.platforms.flatMap((p) => {
     const formats = getFormats(props.state, p.id).filter((f) =>
@@ -37,7 +54,56 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
       <p>{{ g.intro }}</p>
     </div>
   </header>
+  <dialog
+    v-if="selected"
+    ref="preview"
+    class="image-preview"
+    :aria-label="selected.caption"
+    @close="closeImage"
+    @click.self="preview?.close()"
+  >
+    <div class="stack">
+      <div class="between wrap">
+        <strong>{{ selected.caption }}</strong>
+        <div class="actions">
+          <button type="button" class="btn" @click="enlarged = !enlarged" :aria-pressed="enlarged">
+            {{ enlarged ? d.fit : d.zoom }}
+          </button>
+          <button type="button" class="btn" autofocus @click="preview?.close()">{{ t.close }}</button>
+        </div>
+      </div>
+      <div class="image-scroll" tabindex="0">
+        <img :class="{ enlarged }" :src="'/guide/' + selected.image + '.png'" :alt="selected.alt" />
+      </div>
+    </div>
+  </dialog>
   <div class="stack guide">
+    <section class="panel stack">
+      <h2>{{ d.title }}</h2>
+      <p>{{ d.intro }}</p>
+      <details v-for="step in d.steps" :key="step.title">
+        <summary>{{ step.title }}</summary>
+        <ol>
+          <li v-for="line in step.lines" :key="line">{{ line }}</li>
+        </ol>
+        <GuidePhoto v-if="step.picture" :picture="step.picture" @preview="showImage" />
+        <a
+          v-for="link in step.links"
+          :key="link.url"
+          class="btn"
+          :href="link.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          >{{ link.label }}</a
+        >
+      </details>
+      <div class="actions">
+        <UiButton @click="emit('go', 'accounts')">{{ d.accounts }}</UiButton><UiButton
+          @click="emit('go', 'devices')"
+          >{{ d.devices }}</UiButton
+        >
+      </div>
+    </section>
     <section class="panel stack source-guide">
       <h2>{{ q.title }}</h2>
       <p>{{ q.intro }}</p>
@@ -45,12 +111,7 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
         <summary>{{ i + 1 }} · {{ step.title }}</summary>
         <div class="stack">
           <p v-for="line in step.paragraphs" :key="line">{{ line }}</p>
-          <figure>
-            <a :href="'/guide/' + step.image + '.png'" target="_blank" rel="noopener"
-              ><img :src="'/guide/' + step.image + '.png'" :alt="step.alt" loading="lazy"
-            /></a>
-            <figcaption>{{ step.caption }}</figcaption>
-          </figure>
+          <GuidePhoto :picture="step" @preview="showImage" />
         </div>
       </details>
       <details>
@@ -60,8 +121,9 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
         </ul>
       </details>
       <div class="actions">
-        <UiButton @click="emit('go', 'library')">{{ q.queueAction }}</UiButton
-        ><UiButton @click="emit('go', 'automation', 'sources')">{{ q.sourceAction }}</UiButton
+        <UiButton @click="emit('go', 'library')">{{ q.queueAction }}</UiButton><UiButton
+          @click="emit('go', 'automation', 'sources')"
+          >{{ q.sourceAction }}</UiButton
         ><UiButton @click="emit('go', 'automation', 'recipes')">{{ q.recipeAction }}</UiButton>
       </div>
     </section>
@@ -141,18 +203,39 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
   font-weight: 600;
   padding: 0.55rem 0;
 }
-.source-guide figure {
-  margin: 0;
+
+.image-preview {
+  width: min(76rem, 95vw);
+  max-width: 95vw;
+  max-height: 94dvh;
+  border: 0;
+  border-radius: 12px;
+  padding: 1rem;
+  color: var(--ink);
 }
-.source-guide img {
+.image-preview::backdrop {
+  background: rgb(12 23 20 / 0.76);
+}
+.image-scroll {
+  overflow: auto;
+  max-height: 74dvh;
+  text-align: center;
+}
+.image-scroll img {
   display: block;
   max-width: 100%;
+  max-height: 72dvh;
+  width: auto;
   height: auto;
-  border: 1px solid #d4dfd6;
-  border-radius: 0.4rem;
+  margin: auto;
 }
-.source-guide figcaption {
-  margin-top: 0.4rem;
-  font-size: 0.9rem;
+.image-scroll img.enlarged {
+  max-width: none;
+  max-height: none;
+  width: max(140%, 900px);
+}
+.guide details li {
+  margin-bottom: 0.5rem;
+  line-height: 1.55;
 }
 </style>

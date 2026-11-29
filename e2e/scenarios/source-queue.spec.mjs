@@ -125,6 +125,24 @@ test('configuring a source recipe, reviewing styled versions and finding them in
     const pending = page.locator('details li').filter({ hasText: 'Giải đua cuối tuần' })
     await expect(pending).toContainText(time)
   }
+  await button(page, 'Tài khoản kênh').click()
+  await button(page, 'Thêm tài khoản').click()
+  await dialog.getByLabel('Nền tảng', { exact: true }).selectOption('facebook_group')
+  await dialog.getByLabel('Tên hiển thị', { exact: true }).fill('Cộng đồng Game')
+  await dialog
+    .getByLabel('Liên kết kênh hoặc nhóm', { exact: true })
+    .fill('https://www.facebook.com/groups/congdonggame')
+  await capture(dialog, 'local-channel')
+  await page.keyboard.press('Escape')
+  await button(page, 'Máy kết nối').click()
+  await button(page, 'Ghép nối máy').click()
+  await dialog.getByLabel('Tên', { exact: true }).fill('Laptop biên tập')
+  await dialog.getByLabel('Cộng đồng Game', { exact: true }).check()
+  await dialog.getByLabel(/Mở Chrome profile đã chọn/).check()
+  await capture(dialog, 'workstation-pair')
+  await button(dialog, 'Ghép nối máy').click()
+  await expect(dialog.locator('pre')).toContainText('--configure-browser')
+  await page.keyboard.press('Escape')
   await button(page, 'Hướng dẫn bắt đầu').click()
   const illustrations = page.locator('.source-guide figure img')
   await expect(illustrations).toHaveCount(5)
@@ -133,5 +151,20 @@ test('configuring a source recipe, reviewing styled versions and finding them in
     if (!(await step.evaluate((el) => el.open))) await step.locator('summary').click()
     await img.scrollIntoViewIfNeeded()
     await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth > 0)).toBe(true)
+    const before = page.context().pages().length
+    const trigger = img.locator('..')
+    await trigger.click()
+    const preview = page.getByRole('dialog')
+    await expect(preview).toBeVisible()
+    await expect(preview.getByRole('img')).toHaveAttribute('src', await img.getAttribute('src'))
+    await preview.getByRole('button', { name: 'Phóng to' }).click()
+    await expect(preview.getByRole('button', { name: 'Thu vừa màn hình' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await page.keyboard.press('Escape')
+    await expect(preview).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    expect(page.context().pages().length).toBe(before)
   }
 })

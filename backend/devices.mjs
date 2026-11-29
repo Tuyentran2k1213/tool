@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { browserHandoff, initHandoffs } from './device-handoff.mjs'
 
 const pairLifetime = 600_000
 const onlineWindow = 90_000
@@ -13,6 +14,7 @@ const ok = (data, status = 200) => ({ status, data })
 const privileged = (role) => ['admin', 'owner'].includes(role)
 
 export function initDevices(db) {
+  initHandoffs(db)
   db.exec(`
     CREATE TABLE IF NOT EXISTS agent_devices (
       id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, owner_id TEXT NOT NULL,
@@ -85,7 +87,7 @@ export function deviceArtifact(path) {
   return existsSync(file) ? file : null
 }
 
-function commands(origin, id, code, installOpenClaw) {
+function commands(origin, id, code, installOpenClaw, configureBrowser) {
   let sums
   try {
     sums = JSON.parse(readFileSync(new URL('../agent/dist/checksums.json', import.meta.url), 'utf8'))
@@ -98,7 +100,8 @@ function commands(origin, id, code, installOpenClaw) {
     }
   }
   const endpoint = origin + '/agent/download/'
-  const extra = installOpenClaw ? ' --setup-openclaw' : ''
+  const extra =
+    (installOpenClaw ? ' --setup-openclaw' : '') + (configureBrowser ? ' --configure-browser' : '')
   const args = `connect --server '${origin}' --code '${code}'${extra}`
   const windows = [
     "$ErrorActionPreference = 'Stop'",
@@ -139,7 +142,7 @@ function deviceIdentity(db, authorization) {
     .get(hash(match[1]))
 }
 
-function agentRoute({ db, method, path, body = {}, authorization }, now) {
+function agentRoute({ db, method, path, body = {}, authorization, getAccount }, now) {
   if (method === 'POST' && path === '/api/device-agent/claim') {
     const code = body?.code
     if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(code))
@@ -160,6 +163,8 @@ function agentRoute({ db, method, path, body = {}, authorization }, now) {
   }
   const device = deviceIdentity(db, authorization)
   if (!device) return fail(401, 'Máy đã ngắt kết nối hoặc quyền đã bị thu hồi.')
+  if (path.startsWith('/api/device-agent/browser/'))
+    return browserHandoff({ db, device, now, method, path, body, getAccount })
   if (method === 'POST' && path === '/api/device-agent/heartbeat') {
     const platform = ['windows', 'darwin', 'linux'].includes(body?.platform) ? body.platform : 'other'
     const version =
@@ -181,13 +186,14 @@ function agentRoute({ db, method, path, body = {}, authorization }, now) {
   ) {
     const detail = path !== '/api/device-agent/jobs'
     const fields = detail ? ',j.body AS text,j.mediaUrl' : ''
-    const filters = [device.workspace_id, now, device.account_ids]
+    const filters = [device.workspace_id, now, device.id, device.account_ids]
     if (detail) filters.push(path.split('/').pop())
     const jobs = db
       .prepare(
         `SELECT j.id, a.name AS accountName, j.platform, j.format,j.title,j.scheduledAt ${fields}
       FROM delivery_jobs j JOIN accounts a ON a.id=j.accountId AND a.workspace_id=j.workspaceId
       WHERE j.workspaceId=? AND j.status='awaiting_manual' AND j.scheduledAt<=?
+        AND NOT EXISTS(SELECT 1 FROM browser_handoffs h WHERE h.wid=j.workspaceId AND h.job=j.id AND h.device<>?)
         AND j.accountId IN (SELECT value FROM json_each(?)) ${detail ? 'AND j.id=?' : ''}
       ORDER BY j.scheduledAt, j.id LIMIT 100`,
       )
@@ -227,7 +233,13 @@ export function deviceRoute(args) {
     const code = randomBytes(codeBytes).toString('base64url')
     const id = randomUUID()
     const expiresAt = now + pairLifetime
-    const scripts = commands(base, id, code, body?.installOpenClaw === true)
+    const scripts = commands(
+      base,
+      id,
+      code,
+      body?.installOpenClaw === true,
+      body?.configureBrowser === true,
+    )
     if (!scripts)
       return fail(503, 'Chưa có bộ cài agent. Trên máy chủ, chạy node agent/build.mjs rồi thử lại.')
     db.prepare('DELETE FROM agent_devices WHERE code_hash IS NOT NULL AND expires_at<=?').run(now)

@@ -146,6 +146,7 @@ export function createApp({
     return u
   }
   const deviceArgs = (req, user) => ({
+    getAccount: channels.get,
     db,
     user,
     method: req.method,
@@ -202,6 +203,16 @@ export function createApp({
     scoped.removeAllContentTypeParsers()
     scoped.addContentTypeParser('*', (_req, stream, done) => done(null, stream))
     scoped.post('/api/media', async (req) => media.upload(requireUser(req).workspaceId, req.raw))
+  })
+  app.get('/api/device-agent/browser/media/:id', async (req, reply) => {
+    const job = deviceRoute({
+      ...deviceArgs(req, null),
+      path: '/api/device-agent/browser/item/' + req.params.id,
+    })
+    if (job.status !== 200) return reply.code(job.status).send(job.data)
+    const { mediaUrl, workspaceId } = job.data
+    if (!mediaUrl?.startsWith('local:')) fail(404, vi.workspaceMediaMissing)
+    return sendAsset(media.get(workspaceId, mediaUrl.slice('local:'.length)), req, reply)
   })
   app.get('/api/media/:id/preview', async (req, reply) =>
     sendAsset(media.get(requireUser(req).workspaceId, req.params.id), req, reply),

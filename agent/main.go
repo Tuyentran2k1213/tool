@@ -186,9 +186,26 @@ func notice(j job) {
 	fmt.Printf("• %s  %s · %s · %s · %s  [%s]\n", clean(j.ScheduledAt), clean(j.AccountName), clean(j.Platform), clean(j.Format), clean(j.Title), clean(j.ID))
 }
 
-func monitor(ctx context.Context, d device) error {
+func monitor(ctx context.Context, d device, dir string) error {
 	fmt.Printf("Đang theo dõi %s · %s\nNhấn Ctrl+C để dừng. Gõ lệnh run để kết nối lại.\n", clean(d.Name), d.Server)
 	api := newTransport(d.Server, d.Token)
+	worker, stopWorker := context.WithCancel(ctx)
+	ready := make(chan struct{}, 1)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		for {
+			select {
+			case <-worker.Done():
+				return
+			case <-ready:
+				if err := pollBrowser(worker, api, dir); err != nil && worker.Err() == nil {
+					fmt.Fprintln(os.Stderr, err)
+				}
+			}
+		}
+	}()
+	defer func() { stopWorker(); <-finished }()
 	seen := make(map[string]bool)
 	var lastProbe time.Time
 	var version string
@@ -221,6 +238,10 @@ func monitor(ctx context.Context, d device) error {
 				next[j.ID] = true
 			}
 			seen = next
+			select {
+			case ready <- struct{}{}:
+			default:
+			}
 			delay = 25 * time.Second
 		}
 		timer := time.NewTimer(delay)
@@ -235,7 +256,7 @@ func monitor(ctx context.Context, d device) error {
 
 func run(ctx context.Context, argv []string) error {
 	if len(argv) == 0 {
-		return errors.New("lệnh: connect | run | jobs | show ID | prepare ID | setup-openclaw")
+		return errors.New("lệnh: connect | run | jobs | show ID | prepare ID | configure-browser | setup-openclaw")
 	}
 	path, err := statePath()
 	if err != nil {
@@ -247,6 +268,7 @@ func run(ctx context.Context, argv []string) error {
 		server := flags.String("server", "", "URL hệ thống")
 		code := flags.String("code", "", "mã dùng một lần")
 		setup := flags.Bool("setup-openclaw", false, "cài đặt OpenClaw có xác nhận")
+		browser := flags.Bool("configure-browser", false, "gắn tài khoản với Chrome profile")
 		if err := flags.Parse(argv[1:]); err != nil {
 			return err
 		}
@@ -259,7 +281,12 @@ func run(ctx context.Context, argv []string) error {
 				fmt.Fprintln(os.Stderr, err)
 			}
 		}
-		return monitor(ctx, d)
+		if *browser {
+			if err := configureBrowser(ctx, newTransport(d.Server, d.Token), filepath.Dir(path)); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+			}
+		}
+		return monitor(ctx, d, filepath.Dir(path))
 	case "setup-openclaw":
 		return setupOpenClaw(ctx)
 	}
@@ -267,8 +294,11 @@ func run(ctx context.Context, argv []string) error {
 	if err != nil {
 		return err
 	}
+	if argv[0] == "configure-browser" {
+		return configureBrowser(ctx, newTransport(d.Server, d.Token), filepath.Dir(path))
+	}
 	if argv[0] == "run" {
-		return monitor(ctx, d)
+		return monitor(ctx, d, filepath.Dir(path))
 	}
 	if argv[0] != "jobs" && argv[0] != "show" && argv[0] != "prepare" {
 		return errors.New("lệnh không hợp lệ")

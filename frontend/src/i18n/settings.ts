@@ -1,4 +1,10 @@
 export const settingsText = {
+  localCommands: 'Lệnh chạy trên máy đã ghép',
+  system: 'Hệ điều hành của máy đăng bài',
+  command: 'Thao tác trên máy',
+  mapChrome: 'Gắn hoặc đổi Chrome profile',
+  monitor: 'Chạy lại agent để nhận lịch',
+  chromeHandoff: 'Mở Chrome profile đã chọn khi bài thủ công đến giờ (cấu hình trên máy trạm)',
   invalidKey:
     'Tên thông số bắt đầu bằng chữ, dài tối đa 64 ký tự và chỉ dùng chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.',
   duplicateKey: 'Tên thông số đã được sử dụng.',

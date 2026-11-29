@@ -63,6 +63,7 @@ export function createDelivery({ db, getAccount, assets, fetchImpl = fetch, cloc
         .all()
         .map((row) => row.name),
     )
+    if (!columns.has('handoffUrl')) db.exec('ALTER TABLE delivery_jobs ADD COLUMN handoffUrl TEXT')
     if (!columns.has('bindingKey')) db.exec('ALTER TABLE delivery_jobs ADD COLUMN bindingKey TEXT')
     if (!columns.has('committed'))
       db.exec('ALTER TABLE delivery_jobs ADD COLUMN committed INTEGER NOT NULL DEFAULT 0')
@@ -77,7 +78,7 @@ export function createDelivery({ db, getAccount, assets, fetchImpl = fetch, cloc
     'SELECT ' + PUBLIC_COLUMNS + ' FROM delivery_jobs WHERE workspaceId=? AND idempotencyKey=?',
   )
   const insert = db.prepare(
-    'INSERT INTO delivery_jobs(id,workspaceId,accountId,platform,format,mode,title,body,mediaUrl,replyTo,scheduledAt,nextAt,status,idempotencyKey,createdAt,updatedAt,bindingKey) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(workspaceId,idempotencyKey) DO NOTHING',
+    'INSERT INTO delivery_jobs(id,workspaceId,accountId,platform,format,mode,title,body,mediaUrl,replyTo,scheduledAt,nextAt,status,idempotencyKey,createdAt,updatedAt,bindingKey,handoffUrl) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(workspaceId,idempotencyKey) DO NOTHING',
   )
   function enqueue(item) {
     const { workspaceId, accountId, format, scheduledAt } = item
@@ -132,6 +133,7 @@ export function createDelivery({ db, getAccount, assets, fetchImpl = fetch, cloc
       now,
       now,
       account.bindingKey || null,
+      mode === 'manual' ? account.url || null : null,
     )
     const saved = byKey.get(workspaceId, key)
     if (
