@@ -253,11 +253,12 @@ test('selected Threads conversation renders once for multiple video accounts, re
     media: { ...recipe.media, backgroundId: 'missing' },
   })
   assert.equal(invalid.statusCode, 400)
-  const saved = await auto('/recipes', recipe)
-  await auto('/run', saved)
+  const saved = await auto('/recipes', { ...recipe, approval: 'auto' })
+  await auto('/preview-conversation', saved)
   await automation.tick()
   const run = (await auto('')).runs[0]
   assert.equal(run.status, 'review', run.detail)
+  assert.equal((await call('/api/state')).posts.length, 0)
   assert.equal(run.targets.length, 2)
   assert.ok(run.targets.every((t) => t.mediaUrl === run.mediaUrl))
   await auto('/review', { id: run.id, decision: 'approve' })
@@ -268,6 +269,78 @@ test('selected Threads conversation renders once for multiple video accounts, re
   assert.equal((await auto('')).runs.length, 1)
   assert.equal(renders, 1)
   assert.equal(state.ai, 0)
+})
+test('one-off preview uses a pasted YouTube link with the saved source credentials and requires review', async (t) => {
+  const wanted = 'https://www.youtube.com/watch?v=abcDEF123_-'
+  const { auto, request, call, automation, a, spec } = await setup(t, {
+    acquireSource: async ({ source, secrets }) => {
+      assert.equal(source.type, 'youtube_link')
+      assert.equal(source.locator, wanted)
+      assert.equal(source.settings.order, 'latest')
+      assert.equal(secrets.apiKey, 'read-only')
+      return [
+        {
+          externalId: 'abcDEF123_-',
+          url: wanted,
+          title: 'Tiêu đề gốc',
+          body: 'Mô tả dài',
+          publishedAt: '2012-01-01T00:00:00Z',
+        },
+      ]
+    },
+    readSocialReplies: async (source, id, secrets) => {
+      assert.equal(source.type, 'youtube_popular')
+      assert.equal(id, 'abcDEF123_-')
+      assert.equal(secrets.apiKey, 'read-only')
+      return [{ text: 'Bình luận.', author: 'QA', score: 1 }]
+    },
+    runCommentReel: async ({ blocks, metadata, layout, voiceMode, outputPath }) => {
+      assert.deepEqual(blocks, ['Tiêu đề gốc', 'Bình luận.'])
+      assert.equal(metadata[1].author, 'QA')
+      assert.equal(layout, 'white')
+      assert.equal(voiceMode, 'rotate')
+      await writeFile(outputPath, 'rendered fixture')
+      return { srt: 'Bình luận.' }
+    },
+  })
+  const src = await auto('/sources', {
+    name: 'Video nổi',
+    type: 'youtube_popular',
+    locator: 'VN',
+    secrets: { apiKey: 'read-only' },
+  })
+  const bytes = Buffer.from('bg')
+  const { url: backgroundId } = (
+    await request('/api/media', bytes, {
+      'content-type': 'video/mp4',
+      'content-length': String(bytes.length),
+    })
+  ).json()
+  const saved = await auto('/recipes', {
+    ...spec,
+    sourceId: src.id,
+    rank: 'hot',
+    approval: 'auto',
+    aiProvider: 'openai',
+    targets: [{ accountId: a.id, format: 'video', mode: 'manual' }],
+    media: {
+      enabled: true,
+      template: 'thread_comments',
+      layout: 'white',
+      voiceMode: 'rotate',
+      rightsConfirmed: true,
+      backgroundId,
+    },
+  })
+  const preview = (locator) => request('/api/automation/preview-conversation', { ...saved, locator })
+  assert.equal((await preview('https://x.com/test/status/123')).statusCode, 400)
+  assert.equal((await preview('https://youtu.be/abcDEF123_-')).statusCode, 200)
+  assert.equal((await preview(wanted)).statusCode, 409)
+  await automation.tick()
+  const state = await auto('')
+  assert.equal(state.runs[0].status, 'review', state.runs[0].detail)
+  assert.equal(state.sources.find((s) => s.id === src.id).locator, 'VN')
+  assert.equal((await call('/api/state')).posts.length, 0)
 })
 test('authorized original → ASR → timed Vietnamese → render → scoped preview, subtitle and manual calendar', async (t) => {
   let renders = 0

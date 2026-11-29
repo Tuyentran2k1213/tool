@@ -87,7 +87,7 @@ const fileGet =
   async (url) => ({ url, mime, body: Readable.from(bytes) })
 
 test('catalog validates locators, sorting and settings at save time', () => {
-  assert.equal(new Set(providerCatalog.map((x) => x.id)).size, 17)
+  assert.equal(new Set(providerCatalog.map((x) => x.id)).size, 25)
   assert.equal(validateSource(src('youtube_popular', 'vn')).locator, 'VN')
   assert.deepEqual(
     validateSource(src('douyin_items', 'owner', { itemIds: 'aa, aa, bb' })).settings.itemIds,

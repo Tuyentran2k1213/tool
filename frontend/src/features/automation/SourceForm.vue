@@ -22,13 +22,18 @@ const publicEditor = ref<InstanceType<typeof KeyEditor>>(),
 const schema = z.object({ name: required(100), locator: required(4096) })
 const knownSettings = computed(() => {
   const fields = adapter.value?.fields?.filter((v) => !v.secret) || []
-  const extras: { key: string; label: string }[] = [{ key: 'limit', label: m.limit }]
+  const extras: { key: string; label: string }[] =
+    type.value.endsWith('_link') ||
+    ['threads_post', 'threads_selection', 'conversation_import'].includes(type.value)
+      ? []
+      : [{ key: 'limit', label: m.limit }]
   if (/publisher_|douyin_feed/.test(type.value))
     extras.push({ key: 'allowedMediaHosts', label: m.allowedMediaHosts })
   if (type.value === 'douyin_items') extras.push({ key: 'itemIds', label: m.itemIds })
   if (type.value === 'youtube_search')
     extras.push({ key: 'regionCode', label: m.region }, { key: 'windowDays', label: m.window })
-  if (type.value === 'facebook_page') extras.push({ key: 'apiVersion', label: m.graphApi })
+  if (type.value.startsWith('tiktok_')) extras.push({ key: 'businessId', label: m.businessId })
+  if (type.value.startsWith('facebook_')) extras.push({ key: 'apiVersion', label: m.graphApi })
   return [...fields, ...extras.filter((e) => !fields.some((f) => f.key === e.key))]
 })
 function sourceSettings() {

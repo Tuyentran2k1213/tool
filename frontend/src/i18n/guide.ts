@@ -1,5 +1,5 @@
 export const guide = {
-  intro: 'Từ một cuộc trò chuyện trên Threads đến video đầu tiên của bạn.',
+  intro: 'Từ một liên kết hoặc danh sách bài nổi đến video đã nghe thử và duyệt.',
   accountsTitle: '1. Chọn tài khoản sẽ đăng',
   accounts:
     'Thêm một kênh cho mỗi tài khoản đích. Đặt tên dễ phân biệt và dán liên kết đúng kênh, Page hoặc nhóm.',
@@ -10,23 +10,23 @@ export const guide = {
   autoFormats: 'Đăng qua API',
   manualFormats: 'Bàn giao thủ công',
   pinned:
-    'Nếu biết ID số của một bài và có token đọc được bài đó, chọn Threads · bài theo ID để Studio tự lấy nội dung và bình luận.',
+    'YouTube, X, Facebook Page, Reddit và TikTok có nguồn “dán liên kết bài”. Cấu hình thông tin truy cập một lần cho mỗi nguồn. YouTube dùng API key hoặc OAuth, X dùng bearer token có Recent Search, Reddit dùng OAuth read, Facebook dùng token Page. TikTok cần Business ID và Business Access Token có quyền đọc bình luận video của chủ kênh. Threads hỗ trợ bài theo ID hoặc liên kết @tác_giả/post khi token có quyền đọc hồ sơ và trả lời. Với liên kết bài Threads hoặc link Facebook dạng pfbid, Studio tìm trong tối đa 200 bài gần nhất của nguồn được cấp quyền.',
   sourcesTitle: '2. Chọn bài và bình luận',
   manual:
-    'Để thử một bài, mở Nguồn nội dung → Thêm nguồn → Threads · bài tự chọn. Dán liên kết, nguyên văn chủ đề và mỗi bình luận trên một dòng. Ví dụ dưới đây có 42 lượt tương tác. Bạn có thể bỏ số và giữ thứ tự nhập.',
+    'Nếu nguồn hạn chế bình luận, chọn Hội thoại · nhập nguyên văn. Dán URL, chủ đề và mỗi bình luận trên một dòng. Có thể thêm số tương tác và tên theo dạng 42 | @minh | Đoạn cuối thế nào? Tên và số là tùy chọn.',
   example: '42 | Đoạn cuối thế nào?',
   automatic:
-    'Để lấy bài hằng ngày, chọn Threads · tìm kiếm, nhập từ khóa và token có quyền threads_keyword_search. Trong quy trình, chọn xếp hạng bài nổi. Token cần quyền threads_read_replies và quyền truy cập bài để đọc bình luận cấp đầu. Studio lấy tối đa 100 bình luận gần nhất. Nếu Threads từ chối, có thể chuyển sang nguồn bài tự chọn.',
+    'Để lấy bài nổi, chọn Reddit theo subreddit, YouTube theo vùng, Threads hoặc X theo từ khóa, Facebook theo Page hoặc TikTok theo kênh đã kết nối. Chọn xếp hạng nổi trong quy trình. Mỗi nguồn xếp hạng trong phạm vi riêng. Điểm Reddit là số điểm do Reddit trả về. Lượt thích chỉ được xếp theo dữ liệu đọc được trong mẫu. Với Threads, thứ tự TOP dành cho bài, thứ tự bình luận theo nguồn.',
   renderTitle: '3. Dựng một video cho nhiều kênh',
   render:
-    'Tạo quy trình, chọn nguồn, bật Dựng media rồi chọn Đọc bài Threads và bình luận. Tải lên một video nền được phép sử dụng. Studio lặp và làm mờ nền, hiện chủ đề rồi lần lượt hiện các bình luận. Chọn tối đa 10 hoặc 20 bình luận và thứ tự đọc.',
+    'Tạo quy trình, chọn nguồn, bật Dựng media → Đọc bài và bình luận. Tải một video nền. Chọn thẻ trắng, thẻ viền cam có nhãn dán, hoặc phụ đề trên nền mờ. Thẻ viền cam có sẵn hình mèo và nhận ảnh PNG riêng của bạn. Chọn tối đa 10 hoặc 20 bình luận và thứ tự đọc.',
   voice:
-    'Giọng Hải Đăng đọc nguyên văn theo từng câu. Nội dung nước ngoài giữ nguyên ngôn ngữ. Nghe thử tên riêng trước khi duyệt. Chọn Dùng nội dung nguồn để dựng video mà không cần khóa AI viết bài.',
+    'Chọn Đổi giọng theo từng bình luận để Hải Đăng đọc chủ đề và mỗi bình luận dùng một giọng VieNeu riêng trên máy chủ. Nội dung nước ngoài giữ nguyên ngôn ngữ. Nghe thử tên riêng trước khi duyệt. Chọn Dùng nội dung nguồn để dựng video mà không cần khóa AI viết bài.',
   targets:
     'Thêm từng tài khoản đích. Chọn Shorts, Reel hoặc Video cùng cách gửi cho từng tài khoản. YouTube Shorts cần video tối đa 3 phút. Nếu lời đọc quá dài, giảm số bình luận hoặc chuyển sang Video.',
   reviewTitle: '4. Nghe thử, duyệt và lên lịch',
   review:
-    'Lần đầu, chọn Duyệt trước khi lên lịch, lưu và chạy quy trình. Mở Kết quả chạy, chọn bản nháp, nghe video và kiểm tra tài khoản đích. Sau đó duyệt và chọn giờ. Để tự chạy hằng ngày, bật quy trình và chọn giờ lấy nguồn. Trong Kế hoạch nội dung, bạn có thể đặt khung giờ đăng và người duyệt cho từng chủ đề.',
+    'Sau khi lưu, bấm Dựng thử để duyệt. Dán một liên kết cùng nền tảng hoặc để trống để thử một bài theo nguồn đã cấu hình. Mở Kết quả chạy, chọn bản nháp, nghe video và kiểm tra tài khoản đích. Sau đó duyệt và chọn giờ. Để tự chạy hằng ngày, bật quy trình và chọn giờ lấy nguồn. Trong Kế hoạch nội dung, bạn có thể đặt khung giờ đăng và người duyệt cho từng chủ đề.',
   handoff:
     'Đến giờ, đích API gửi theo quyền đã kết nối. Với đích thủ công, mở bài trong kho, sao chép nội dung, tải MP4, mở kênh rồi bấm đăng trên nền tảng. Quay lại xác nhận khi bạn thấy bài đã xuất hiện.',
   role: 'Chủ không gian hoặc quản trị viên phụ trách cấu hình nguồn, tài khoản và quy trình.',

@@ -381,7 +381,18 @@ export async function runMediaJob({
     }
   })
 }
-export async function runCommentReel({ sourcePath, outputPath, blocks, signal, shorts = false }) {
+export async function runCommentReel({
+  sourcePath,
+  outputPath,
+  blocks,
+  signal,
+  shorts = false,
+  layout = 'classic',
+  voiceMode = 'single',
+  platform = 'Threads',
+  metadata = [],
+  stickerPath,
+}) {
   return bounded(signal, async (dir, abort) => {
     const file = await inputFile(sourcePath),
       dest = await destination(outputPath),
@@ -390,7 +401,11 @@ export async function runCommentReel({ sourcePath, outputPath, blocks, signal, s
     const phrases = narration(blocks)
     const synthesized = await speech(
       'tts',
-      { voice: 'hai_dang', texts: phrases.map((p) => p.text) },
+      {
+        voice: 'hai_dang',
+        texts: phrases.map((p) => p.text),
+        speakers: phrases.map((p) => (voiceMode === 'rotate' ? p.block : 0)),
+      },
       dir,
       abort,
     )
@@ -404,9 +419,57 @@ export async function runCommentReel({ sourcePath, outputPath, blocks, signal, s
     )
     const track = await ttsTrack(cues, dir, abort, synthesized),
       out = path.join(dir, 'reel.mp4')
-    await writeFile(path.join(dir, 'captions.ass'), ass(cues, 720, 1280, true))
-    const vf =
-      "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=720:1280,setsar=1,fps=24,boxblur=8:2,eq=brightness=-0.10,ass=filename=captions.ass"
+    const base = "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=720:1280,setsar=1,fps=24"
+    let extra = [],
+      filters
+    if (layout === 'classic') {
+      await writeFile(path.join(dir, 'captions.ass'), ass(cues, 720, 1280, true))
+      filters = [
+        '-map',
+        '0:v:0',
+        '-vf',
+        base + ',boxblur=8:2,eq=brightness=-0.10,ass=filename=captions.ass',
+      ]
+    } else {
+      check(['white', 'framed'].includes(layout), 'Mẫu thẻ không hợp lệ.')
+      if (layout === 'framed' && stickerPath) {
+        const sticker = await inputFile(stickerPath)
+        check((await probe(sticker, abort)).image, 'Nhãn dán cần là một tệp ảnh.')
+        await ff(
+          [
+            ...fileArgs(sticker),
+            '-frames:v',
+            '1',
+            '-vf',
+            'scale=284:254:force_original_aspect_ratio=decrease',
+            '-threads',
+            '1',
+            'sticker.png',
+          ],
+          dir,
+          abort,
+          'Không đọc được ảnh nhãn dán.',
+        )
+      }
+      await runProgram('python', [path.join(workerDir, 'comment_cards.py')], {
+        cwd: dir,
+        signal: abort,
+        input: JSON.stringify({
+          layout,
+          cues,
+          platform,
+          meta: blocks.map((_, i) => metadata[i] || {}),
+        }),
+        error: 'Không dựng được thẻ hội thoại. Kiểm tra Pillow và phông chữ trên máy chủ.',
+      })
+      extra = ['-f', 'concat', '-safe', '1', '-i', 'cards.ffconcat']
+      filters = [
+        '-filter_complex',
+        '[0:v]' + base + '[bg];[bg][2:v]overlay=eof_action=repeat[v]',
+        '-map',
+        '[v]',
+      ]
+    }
     await ff(
       [
         '-stream_loop',
@@ -414,12 +477,10 @@ export async function runCommentReel({ sourcePath, outputPath, blocks, signal, s
         ...fileArgs(file),
         '-i',
         track,
-        '-map',
-        '0:v:0',
+        ...extra,
+        ...filters,
         '-map',
         '1:a:0',
-        '-vf',
-        vf,
         '-c:v',
         'libx264',
         '-threads',

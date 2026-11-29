@@ -52,6 +52,9 @@ export interface Cleanup {
 }
 export interface MediaSettings {
   template?: 'original' | 'thread_comments'
+  layout?: 'white' | 'framed' | 'classic'
+  voiceMode?: 'rotate' | 'single'
+  stickerId?: string
   commentCount?: number
   commentOrder?: 'source' | 'reactions'
   backgroundId?: string
@@ -150,6 +153,8 @@ export function getFormats(state: State, platform: string) {
 export const initialMedia = (): MediaSettings => ({
   enabled: false,
   template: 'original',
+  layout: 'white',
+  voiceMode: 'rotate',
   commentCount: 10,
   commentOrder: 'source',
   audioMode: 'original',

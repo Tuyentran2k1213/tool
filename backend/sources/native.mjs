@@ -1,70 +1,23 @@
-import { FEED_BYTES, sourceError } from './network.mjs'
+import { bearer, requireSecret, nativeApi } from './provider-read.mjs'
+import { sourceError } from './network.mjs'
+import { googleHeaders, redditSource, tiktokLink } from './conversations.mjs'
+import { parsePostLink } from './conversation-links.mjs'
 import { normalizeRows } from './rows.mjs'
 import { TIME } from '../policy.mjs'
 const MAX_EPOCH_SECONDS = 1e12
 const X_ID_PREFIX = 'id:'
-const API_TIMEOUT = 20_000
 const TIKTOK_MAX = 20
 const X_MAX = 100
 const SAMPLE = 50
-const jsonHeaders = { 'Content-Type': 'application/json' }
-const bearer = (token) => ({ Authorization: 'Bearer ' + token })
 const scoreOf = (values) =>
   values.reduce((sum, n) => sum + (Number.isFinite(Number(n)) ? Number(n) : 0), 0)
 const epoch = (value) =>
   Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) < MAX_EPOCH_SECONDS
     ? new Date(Number(value) * TIME.second).toISOString()
     : null
-function requireSecret(...values) {
-  const key = values.find((v) => typeof v === 'string' && v.trim())
-  if (!key) sourceError('Chưa lưu khóa hoặc token đọc cho nguồn này.')
-  return key.trim()
-}
-function nativeApi(fetchImpl, base, headers = {}) {
-  return async function read(path, params = {}, body) {
-    const url = new URL(path, base)
-    if (url.origin !== new URL(base).origin) sourceError('Endpoint không thuộc nhà cung cấp.')
-    for (const [key, value] of Object.entries(params))
-      if (value != null) url.searchParams.set(key, String(value))
-    let res
-    try {
-      res = await fetchImpl(url, {
-        method: body === undefined ? 'GET' : 'POST',
-        headers: body === undefined ? headers : { ...jsonHeaders, ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'error',
-        signal: AbortSignal.timeout(API_TIMEOUT),
-      })
-    } catch {
-      sourceError('Không kết nối được API nguồn.', 502)
-    }
-    if (!res.ok || Number(res.headers.get('content-length')) > FEED_BYTES) {
-      await res.body?.cancel().catch(() => {})
-      sourceError('API nguồn từ chối yêu cầu hoặc phản hồi quá lớn (HTTP ' + res.status + ').', 502)
-    }
-    const chunks = []
-    let size = 0
-    try {
-      for await (const chunk of res.body) {
-        size += chunk.length
-        if (size > FEED_BYTES) sourceError('Phản hồi API vượt giới hạn.', 502)
-        chunks.push(Buffer.from(chunk))
-      }
-      const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-        sourceError('API nguồn trả về phản hồi không hợp lệ.', 502)
-      return parsed
-    } catch (e) {
-      if (e.status) throw e
-      sourceError('API nguồn trả về phản hồi không hợp lệ.', 502)
-    }
-  }
-}
 async function youtube(source, secrets, fetchImpl) {
   const { type, locator, settings: s } = source
-  const headers = secrets.accessToken
-    ? bearer(requireSecret(secrets.accessToken))
-    : { 'X-Goog-Api-Key': requireSecret(secrets.apiKey) }
+  const headers = googleHeaders(secrets)
   const read = nativeApi(fetchImpl, 'https://www.googleapis.com/youtube/v3/', headers)
   const size = s.order === 'hot' ? SAMPLE : s.limit
   let rows
@@ -78,7 +31,8 @@ async function youtube(source, secrets, fetchImpl) {
     rows = result.items || []
   } else {
     let ids
-    if (type === 'youtube_search') {
+    if (type === 'youtube_link') ids = [parsePostLink(locator, 'youtube').id]
+    else if (type === 'youtube_search') {
       const found = await read('search', {
         part: 'snippet',
         type: 'video',
@@ -134,7 +88,13 @@ async function x(source, secrets, fetchImpl) {
     max_results: Math.min(X_MAX, Math.max(10, s.order === 'hot' ? SAMPLE : s.limit)),
   }
   let found
-  if (type === 'x_search') found = await read('tweets/search/recent', { ...params, query: locator })
+  if (type === 'x_link') {
+    const result = await read('tweets/' + parsePostLink(locator, 'x').id, {
+      'tweet.fields': params['tweet.fields'],
+    })
+    found = { ...result, data: result.data ? [result.data] : [] }
+  } else if (type === 'x_search')
+    found = await read('tweets/search/recent', { ...params, query: locator })
   else {
     const resolved = locator.startsWith(X_ID_PREFIX)
       ? locator.slice(X_ID_PREFIX.length)
@@ -159,7 +119,28 @@ async function x(source, secrets, fetchImpl) {
     s,
   )
 }
-async function facebook({ locator, settings: s }, secrets, fetchImpl) {
+async function lookupPermalink(read, endpoint, params, platform, id) {
+  let after
+  const pageLimit = 4
+  for (let page = 0; page < pageLimit; page++) {
+    const result = await read(endpoint, { ...params, limit: SAMPLE, after })
+    const post = (result.data || []).find((p) => {
+      if (platform === 'facebook' && p.id?.split('_').at(-1) === id) return true
+      try {
+        return parsePostLink(p.permalink || p.permalink_url, platform).id === id
+      } catch {
+        return false
+      }
+    })
+    if (post) return { data: [post] }
+    after = result.paging?.cursors?.after
+    if (!result.paging?.next || !after) break
+  }
+  sourceError(
+    'Không thấy bài trong 200 mục gần nhất mà token đọc được. Dùng ID bài hoặc nhập nguyên văn.',
+  )
+}
+async function facebook({ type, locator, settings: s }, secrets, fetchImpl) {
   const read = nativeApi(
     fetchImpl,
     'https://graph.facebook.com/' + s.apiVersion + '/',
@@ -167,10 +148,18 @@ async function facebook({ locator, settings: s }, secrets, fetchImpl) {
   )
   const metrics =
     s.order === 'hot' ? ',reactions.limit(0).summary(true),comments.limit(0).summary(true),shares' : ''
-  const found = await read(locator + '/published_posts', {
-    fields: 'id,message,story,created_time,permalink_url,full_picture' + metrics,
-    limit: s.order === 'hot' ? SAMPLE : s.limit,
-  })
+  const fields = 'id,message,story,created_time,permalink_url,full_picture' + metrics
+  let found
+  if (type === 'facebook_link') {
+    const { id, page } = parsePostLink(locator, 'facebook')
+    if (/^\d+$/.test(page) && /^\d+$/.test(id))
+      found = { data: [await read(page + '_' + id, { fields })] }
+    else found = await lookupPermalink(read, 'me/published_posts', { fields }, 'facebook', id)
+  } else
+    found = await read(locator + '/published_posts', {
+      fields,
+      limit: s.order === 'hot' ? SAMPLE : s.limit,
+    })
   return normalizeRows(
     (found.data || []).map((p) => ({
       externalId: p.id,
@@ -204,12 +193,18 @@ export async function readThreadReplies(id, token, fetchImpl, signal) {
   let after
   for (let page = 0; page < pageLimit; page++) {
     const result = await read(id + '/replies', {
-      fields: 'id,text,timestamp',
+      fields: 'id,text,timestamp,username',
       reverse: true,
       limit: pageSize,
       after,
     })
-    rows.push(...(result.data || []).map(({ id, text }) => ({ id, text })))
+    rows.push(
+      ...(result.data || []).map(({ id, text, username }) => ({
+        id,
+        text,
+        ...(username ? { author: username } : {}),
+      })),
+    )
     after = result.paging?.cursors?.after
     if (!result.paging?.next || !after || cursors.has(after)) break
     cursors.add(after)
@@ -230,7 +225,18 @@ async function threads({ type, locator, settings: s }, secrets, fetchImpl) {
       q: locator,
       search_type: s.order === 'hot' ? 'TOP' : 'RECENT',
     })
-  else if (type === 'threads_post') result = { data: [await read(locator, { fields: params.fields })] }
+  else if (type === 'threads_link') {
+    const link = parsePostLink(locator, 'threads'),
+      username = new URL(link.url).pathname.split('/')[1].slice(1)
+    result = await lookupPermalink(
+      read,
+      'profile_posts',
+      { username, fields: params.fields },
+      'threads',
+      link.id,
+    )
+  } else if (type === 'threads_post')
+    result = { data: [await read(locator, { fields: params.fields })] }
   else
     result =
       locator === 'me'
@@ -301,6 +307,12 @@ async function douyin({ locator, settings: s }, secrets, fetchImpl) {
   )
 }
 export const nativeSources = {
+  reddit_hot: redditSource,
+  reddit_link: redditSource,
+  tiktok_link: tiktokLink,
+  facebook_link: facebook,
+  x_link: x,
+  youtube_link: youtube,
   youtube_channel: youtube,
   youtube_search: youtube,
   youtube_popular: youtube,
@@ -310,6 +322,7 @@ export const nativeSources = {
   threads_account: threads,
   threads_search: threads,
   threads_post: threads,
+  threads_link: threads,
   tiktok_account: tiktok,
   douyin_items: douyin,
 }

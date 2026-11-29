@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fail } from '../storage.mjs'
 import { LIMIT } from '../policy.mjs'
-import { parseReplies, commentBlocks } from '../sources/thread-script.mjs'
+import { isImport, parsePostLink, platformOf, linkPlatforms } from '../sources/conversation-links.mjs'
+import { parseReplies, selectComments } from '../sources/thread-script.mjs'
 import { translateCues } from './ai.mjs'
 
 export async function renderMedia({ ai, ctx, item, source, media, deps, created }) {
@@ -40,17 +41,29 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
     if (options.template === 'thread_comments') {
       const background = media.get(wid, options.backgroundId)
       if (!background) fail(404, 'Video nền đã bị xóa.')
-      const replies =
-        source.type === 'threads_selection'
-          ? parseReplies(source.settings.comments)
-          : await ctx.replies(item.externalId)
-      const blocks = commentBlocks(item.body, replies, options.commentCount, options.commentOrder)
+      const replies = isImport(source.type)
+        ? parseReplies(source.settings.comments)
+        : await ctx.replies(item.externalId)
+      const pid = isImport(source.type)
+        ? parsePostLink(source.locator, undefined, true).platform
+        : platformOf(source.type)
+      const topic = pid === 'youtube' ? item.title : item.body || item.title
+      const rows = selectComments(topic, replies, options.commentCount, options.commentOrder)
+      const blocks = [topic, ...rows.map((r) => r.text)]
+      const sticker = options.stickerId ? media.get(wid, options.stickerId) : null
+      if (options.stickerId && !sticker) fail(404, 'Ảnh nhãn dán đã bị xóa.')
       const outputPath = join(dir, 'thread.mp4'),
         subtitlePath = join(dir, 'thread.srt')
       const result = await deps.runCommentReel({
         sourcePath: background.filename,
         outputPath,
         blocks,
+        metadata: [{}, ...rows.map(({ author, score }) => ({ author, score }))],
+        platform:
+          isImport(source.type) && pid === 'facebook' ? 'Facebook' : linkPlatforms[pid] || 'Threads',
+        layout: options.layout,
+        voiceMode: options.voiceMode,
+        stickerPath: sticker?.filename,
         signal,
         shorts: ctx.recipe.targets.some((t) => t.format === 'shorts'),
       })

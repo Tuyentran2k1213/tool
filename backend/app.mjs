@@ -212,6 +212,7 @@ export function createApp({
     'retry',
     'watch',
     'preview-html',
+    'preview-conversation',
     'plan-rule',
     'plan-approve',
   ]) {

@@ -74,8 +74,17 @@ def run(operation):
         ):
             raise ValueError("Invalid timed cues")
         durations = []
+        speakers = data.get("speakers", [0] * len(texts))
+        if len(speakers) != len(texts) or any(type(n) is not int or n < 0 or n > 20 for n in speakers):
+            raise ValueError("Invalid speaker indices")
+        presets = [key for _, key in engine.list_preset_voices() if key != PRESET]
+        # Keep each turn on one real offline preset, including when its text spans pages.
+        preferred = ["Trúc Ly", "Thiện Minh", "Thùy Dung", "Quang Sơn", "Ngọc Trân"]
+        voices = [PRESET] + [n for n in preferred if n in presets] + [n for n in presets if n not in preferred]
+        if max(speakers) >= len(voices):
+            raise ValueError("Too few distinct offline voice presets")
         for i, text in enumerate(texts):
-            wav = engine.infer(text,voice=PRESET)
+            wav = engine.infer(text,voice=voices[speakers[i]])
             seconds = len(wav) / engine.sample_rate
             if not 0 < seconds <= 240:
                 raise ValueError("Invalid speech duration")

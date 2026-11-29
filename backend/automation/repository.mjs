@@ -2,6 +2,7 @@ import { id, fail, str, record, digest, tx } from '../storage.mjs'
 import { LIMIT } from '../policy.mjs'
 import { providerCatalog, validateSource } from '../sources/index.mjs'
 import { cleanRecipe, nextCheck, POLICY } from './model.mjs'
+import { canReadComments, isPinned } from '../sources/conversation-links.mjs'
 import { aiProviders } from './ai.mjs'
 
 export function createRepository(store, channels, media, clock) {
@@ -11,6 +12,7 @@ export function createRepository(store, channels, media, clock) {
  CREATE TABLE IF NOT EXISTS auto_recipes(id TEXT PRIMARY KEY,wid TEXT,sourceId TEXT,spec TEXT,rev INTEGER,enabled INTEGER,nextAt INTEGER,lastStatus TEXT,lastDetail TEXT);
  CREATE TABLE IF NOT EXISTS auto_identities(recipeId TEXT PRIMARY KEY, bindings TEXT);
  CREATE TABLE IF NOT EXISTS auto_staged(mid TEXT PRIMARY KEY,wid TEXT,itemId TEXT,claim TEXT);
+ CREATE TABLE IF NOT EXISTS auto_conversation_previews(pollId TEXT PRIMARY KEY,locator TEXT NOT NULL,recipeRev INTEGER,sourceRev INTEGER);
  CREATE TABLE IF NOT EXISTS auto_review_holds(itemId TEXT PRIMARY KEY);
  CREATE INDEX IF NOT EXISTS auto_due ON auto_recipes(enabled,nextAt);
  CREATE TABLE IF NOT EXISTS auto_polls(id TEXT PRIMARY KEY,wid TEXT,recipeId TEXT,status TEXT,detail TEXT,createdAt INTEGER,finishedAt INTEGER,lease INTEGER,claim TEXT);
@@ -90,19 +92,23 @@ export function createRepository(store, channels, media, clock) {
       spec = cleanRecipe(b, channels, wid),
       s = source(wid, spec.sourceId)
     if (spec.media.template === 'thread_comments') {
-      if (!['threads_selection', 'threads_post', 'threads_account', 'threads_search'].includes(s.type))
-        fail(400, 'Chọn nguồn Threads cho mẫu đọc bình luận.')
+      if (!canReadComments(s.type)) fail(400, 'Chọn nguồn có hỗ trợ đọc bình luận.')
       if (!spec.targets.every((t) => ['video', 'shorts', 'reel'].includes(t.format)))
         fail(400, 'Mỗi tài khoản đích cần chọn Video, Shorts hoặc Reel.')
+      if (spec.media.stickerId && !media.get(wid, spec.media.stickerId)?.mime.startsWith('image/'))
+        fail(400, 'Chọn ảnh nhãn dán đã tải lên trong workspace này.')
       if (!media.get(wid, spec.media.backgroundId)?.mime.startsWith('video/'))
         fail(400, 'Tải video nền vào workspace này.')
-      if (s.type !== 'threads_selection' && spec.media.commentOrder === 'reactions')
+      if (
+        ['threads_account', 'threads_search', 'threads_post', 'threads_link'].includes(s.type) &&
+        spec.media.commentOrder === 'reactions'
+      )
         fail(
           400,
           'Nguồn API cung cấp thứ tự trả lời. Để xếp theo số tương tác, chọn nguồn bài tự chọn và nhập số thực tế.',
         )
     }
-    if (['threads_selection', 'threads_post'].includes(s.type) && spec.frequency === 'watch')
+    if (isPinned(s.type) && spec.frequency === 'watch')
       fail(400, 'Bài tự chọn dùng lịch ngày, theo chu kỳ hoặc chạy ngay.')
     if (spec.frequency === 'watch') {
       spec.rank = 'latest'

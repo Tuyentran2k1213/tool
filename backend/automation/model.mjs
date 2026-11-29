@@ -109,6 +109,9 @@ function normalizeMedia(m) {
     return {
       enabled: true,
       template: m.template,
+      layout: choice(m.layout || 'classic', ['classic', 'white', 'framed'], 'mẫu thẻ'),
+      voiceMode: choice(m.voiceMode || 'single', ['single', 'rotate'], 'chế độ giọng'),
+      stickerId: m.layout === 'framed' ? str(m.stickerId, 'nhãn dán', 64).replace(/^local:/, '') : '',
       rightsConfirmed: true,
       voice: 'hai_dang',
       backgroundId: str(m.backgroundId, 'video nền', 64, true).replace(/^local:/, ''),

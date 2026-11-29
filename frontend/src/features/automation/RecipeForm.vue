@@ -19,7 +19,13 @@ const form = ref<Omit<Recipe, 'id'>>(
     ? {
         ...defaults,
         ...JSON.parse(JSON.stringify(props.recipe)),
-        media: { ...initialMedia(), ...props.recipe.media },
+        media: {
+          ...initialMedia(),
+          ...(props.recipe.media.template === 'thread_comments'
+            ? { layout: 'classic' as const, voiceMode: 'single' as const }
+            : {}),
+          ...props.recipe.media,
+        },
       }
     : defaults,
 )

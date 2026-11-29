@@ -20,7 +20,7 @@ export function narration(blocks) {
       let line = ''
       const flush = () => {
         if (!line) return
-        phrases.push({ text: line, label, blockStart: first })
+        phrases.push({ text: line, label, block: i, blockStart: first })
         first = false
         line = ''
       }
@@ -65,6 +65,6 @@ export function narrationTimeline(phrases, durations) {
     const start = cursor + pause,
       end = start + durations[i]
     cursor = end
-    return { start, end, text: p.text, label: p.label }
+    return { start, end, text: p.text, label: p.label, block: p.block }
   })
 }

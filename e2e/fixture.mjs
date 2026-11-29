@@ -33,9 +33,11 @@ export const test = base.extend({
         throw new Error('Fixture does not contact providers.')
       },
     }
-    let app
+    let app, automation
     const boot = async () => {
-      app = createApp(options).app
+      const service = createApp(options)
+      app = service.app
+      automation = service.automation
       await app.listen({ port, host: '127.0.0.1' })
     }
     try {
@@ -43,6 +45,7 @@ export const test = base.extend({
       await use({
         origin,
         secret,
+        tick: () => automation.tick(),
         restart: async () => {
           await app.close()
           await boot()

@@ -1,3 +1,11 @@
+import {
+  isImport,
+  isPinned,
+  platformOf,
+  parsePostLink,
+  linkPlatforms,
+} from '../sources/conversation-links.mjs'
+import { readSocialReplies } from '../sources/conversations.mjs'
 import { readThreadReplies } from '../sources/native.mjs'
 import { createPlanner } from './planner.mjs'
 import { createWatch } from './watch.mjs'
@@ -40,6 +48,7 @@ export function createAutomation({
     mediaCapabilities,
     runCommentReel,
     readThreadReplies,
+    readSocialReplies,
     runMediaJob,
     transcribeMedia,
     ...automationDeps,
@@ -77,13 +86,14 @@ export function createAutomation({
   const stop = new AbortController()
   const recipeStatus = (key, status, detail) =>
     db.prepare('UPDATE auto_recipes SET lastStatus=?,lastDetail=? WHERE id=?').run(status, detail, key)
-  function enqueue(wid, key, manual = false) {
+  function enqueue(wid, key, manual = false, preview) {
     const r = repo.recipe(wid, key),
       now = clock(),
       existing = db
         .prepare("SELECT id FROM auto_polls WHERE recipeId=? AND status IN ('queued','processing')")
         .get(key)
-    if (manual && JSON.parse(r.spec).frequency === 'watch')
+    if (preview && existing) fail(409, 'Quy trình đang đọc nguồn. Chờ lượt này kết thúc rồi dựng thử.')
+    if (manual && !preview && JSON.parse(r.spec).frequency === 'watch')
       fail(400, 'Quy trình này được kích hoạt khi nguồn có bài mới.')
     if (existing) return existing
     if (
@@ -101,6 +111,13 @@ export function createAutomation({
       queueDetail,
       now,
     )
+    if (preview)
+      db.prepare('INSERT INTO auto_conversation_previews VALUES(?,?,?,?)').run(
+        pid,
+        preview.locator,
+        r.rev,
+        preview.sourceRev,
+      )
     recipeStatus(key, 'queued', queueDetail)
     return { id: pid }
   }
@@ -139,6 +156,7 @@ export function createAutomation({
       db.prepare('DELETE FROM auto_cache WHERE createdAt<?').run(cutoff)
       db.prepare('DELETE FROM auto_seen WHERE stamp<?').run(cutoff)
       db.prepare('DELETE FROM auto_polls WHERE finishedAt<?').run(cutoff)
+      db.exec('DELETE FROM auto_conversation_previews WHERE pollId NOT IN (SELECT id FROM auto_polls)')
     })
   }
   function claim(table) {
@@ -186,7 +204,7 @@ export function createAutomation({
       fail(409, 'Danh tính tài khoản đã đổi. Kiểm tra đích và lưu lại quy trình.')
     return bindings
   }
-  function queueItems(r, s, bindings, picked, limit) {
+  function queueItems(r, s, bindings, picked, limit, hold = false) {
     const sourceKey = repo.sourceKey(s)
     const isSeen = db.prepare(
       'SELECT 1 FROM auto_seen WHERE recipeId=? AND sourceKey=? AND externalId=?',
@@ -201,17 +219,18 @@ export function createAutomation({
     for (const row of fresh) {
       if (count >= limit) break
       mark.run(r.id, sourceKey, row.externalId, clock())
+      const itemId = id()
       const result = db
         .prepare(
           "INSERT OR IGNORE INTO auto_items VALUES(?,?,?,?,?,?,'queued','',?,'[]',?,'','','',?,?,?,?,0,NULL)",
         )
         .run(
-          id(),
+          itemId,
           r.wid,
           r.id,
           sourceKey,
           row.externalId,
-          JSON.stringify(row),
+          JSON.stringify(hold ? { ...row, previewLocal: true } : row),
           row.title,
           bindings,
           clock(),
@@ -219,6 +238,7 @@ export function createAutomation({
           r.rev,
           s.rev,
         )
+      if (hold && result.changes) db.prepare('INSERT INTO auto_review_holds VALUES(?)').run(itemId)
       count += Number(result.changes)
     }
     return count
@@ -256,9 +276,15 @@ export function createAutomation({
       source = repo.describe(s)
     try {
       const bindings = verifiedBindings(r, spec)
+      const preview = db.prepare('SELECT * FROM auto_conversation_previews WHERE pollId=?').get(j.id)
+      if (preview && (preview.recipeRev !== r.rev || preview.sourceRev !== s.rev)) fail(409, changed)
+      if (preview?.locator) {
+        source.type = platformOf(source.type) + '_link'
+        source.locator = preview.locator
+      }
       source.settings = {
         ...source.settings,
-        order: spec.rank,
+        order: preview?.locator ? 'latest' : spec.rank,
         windowDays: Math.min(
           source.settings.windowDays ?? Infinity,
           Math.ceil(spec.lookbackHours / HOURS_PER_DAY),
@@ -270,10 +296,15 @@ export function createAutomation({
         if (!owned('auto_polls', j)) return
         if (r.rev !== repo.recipe(j.wid, r.id).rev || s.rev !== repo.source(j.wid, s.id).rev)
           fail(409, changed)
-        const picked = ['threads_selection', 'threads_post'].includes(s.type)
-          ? rows
-          : selectItems(rows, spec, new Set(), clock())
-        const count = queueItems(r, s, bindings, picked, spec.itemsPerRun)
+        const picked = isPinned(source.type) ? rows : selectItems(rows, spec, new Set(), clock())
+        const count = queueItems(
+          r,
+          s,
+          bindings,
+          picked,
+          preview ? 1 : spec.itemsPerRun,
+          Boolean(preview),
+        )
         const detail = 'Đọc ' + rows.length + ' mục, chọn ' + count + ' bài mới.',
           status = count ? 'completed' : 'empty'
         db.prepare('UPDATE auto_polls SET status=?,detail=?,finishedAt=?,claim=NULL WHERE id=?').run(
@@ -346,21 +377,20 @@ export function createAutomation({
     const created = []
     try {
       const { spec, source, accounts } = context(j),
+        item = JSON.parse(j.src),
         ctx = {
           wid: j.wid,
-          recipe: spec,
+          recipe: item.previewLocal ? { ...spec, aiProvider: 'none' } : spec,
           signal,
-          replies: (id) =>
-            deps.readThreadReplies(
-              id,
-              repo.secrets(repo.source(j.wid, source.id)).accessToken,
-              fetchImpl,
-              signal,
-            ),
+          replies: (id) => {
+            const secrets = repo.secrets(repo.source(j.wid, source.id))
+            return platformOf(source.type) === 'threads'
+              ? deps.readThreadReplies(id, secrets.accessToken, fetchImpl, signal)
+              : deps.readSocialReplies(source, id, secrets, fetchImpl, signal, spec.media.commentOrder)
+          },
           stage: (mid) =>
             db.prepare('INSERT INTO auto_staged VALUES(?,?,?,?)').run(mid, j.wid, j.id, j.claim),
-        },
-        item = JSON.parse(j.src)
+        }
       const editorialTargets = spec.targets.map((t, i) => ({
         platform: accounts[i].platform,
         format: t.format,
@@ -452,6 +482,21 @@ export function createAutomation({
         const saved = repo.saveSource(wid, b)
         watch.resetSource(wid, saved.id)
         return saved
+      })
+    if (action === 'preview-conversation')
+      return tx(db, () => {
+        const r = repo.recipe(wid, b.id),
+          spec = repo.describeRecipe(r),
+          s = repo.source(wid, r.sourceId)
+        if (!spec.media.enabled || spec.media.template !== 'thread_comments')
+          fail(400, 'Chọn quy trình dựng video hội thoại.')
+        const pid = platformOf(s.type)
+        if (b.locator && (isImport(s.type) || !Object.hasOwn(linkPlatforms, pid)))
+          fail(400, 'Nguồn này chỉ hỗ trợ dựng thử bài đã thiết lập.')
+        const locator = b.locator
+          ? parsePostLink(str(b.locator, 'liên kết', LIMIT.urlLength, true), pid).url
+          : ''
+        return enqueue(wid, r.id, true, { locator, sourceRev: s.rev })
       })
     if (action === 'preview-html') return previewPage(wid, b)
     if (action === 'watch') return watch.save(wid, b)

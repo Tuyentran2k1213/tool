@@ -50,6 +50,28 @@ function region(mode: string) {
       >
       <template v-if="media.template === 'thread_comments'">
         <p class="hint">{{ m.threadHelp }}</p>
+        <div class="grid2">
+          <UiField :label="m.cardLayout"
+            ><select v-model="media.layout">
+              <option v-for="key in ['white', 'framed', 'classic'] as const" :key="key" :value="key">
+                {{ m[key] }}
+              </option>
+            </select></UiField
+          >
+          <UiField :label="m.voices"
+            ><select v-model="media.voiceMode">
+              <option value="rotate">{{ m.rotate }}</option>
+              <option value="single">{{ m.single }}</option>
+            </select></UiField
+          >
+        </div>
+        <MediaUpload
+          v-if="media.layout === 'framed'"
+          v-model="media.stickerId"
+          :label="m.sticker"
+          accept="image/png,image/jpeg,image/webp"
+          @busy="(v) => busy('sticker', v)"
+        />
         <MediaUpload
           v-model="media.backgroundId"
           :label="m.background"

@@ -31,6 +31,7 @@ type Modal =
   | { kind: 'provider'; provider: Provider }
   | { kind: 'run'; run: Run }
   | { kind: 'execute'; recipe: Recipe }
+  | { kind: 'preview'; recipe: Recipe }
 const tab = ref<Tab>(props.initialTab || 'recipes'),
   modal = ref<Modal | null>(null),
   notice = ref('')
@@ -48,6 +49,24 @@ async function saved(message: string = t.saveOk) {
   modal.value = null
   notice.value = message
   await cache.invalidateQueries({ queryKey: scope.value })
+}
+const locator = ref('')
+const preview = useMutation({
+  mutationFn: (id: string) =>
+    request('automation/preview-conversation', { id, locator: locator.value.trim() }),
+  onSuccess: () => {
+    tab.value = 'runs'
+    return saved(m.queued)
+  },
+})
+function linkPreview(sourceId: string) {
+  const type = data.value.sources.find((s) => s.id === sourceId)?.type || ''
+  return type !== 'threads_selection' && /^(facebook|x|reddit|youtube|tiktok|threads)_/.test(type)
+}
+function tryVideo(recipe: Recipe) {
+  locator.value = ''
+  preview.reset()
+  modal.value = { kind: 'preview', recipe }
 }
 const run = useMutation({
   mutationFn: (id: string) => request('automation/run', { id }),
@@ -76,6 +95,7 @@ const title = computed(() => {
   if (s.kind === 'source') return s.source?.name || m.newSource
   if (s.kind === 'recipe') return s.recipe?.name || m.newRecipe
   if (s.kind === 'provider') return m.providerConfig + ' · ' + s.provider.name
+  if (s.kind === 'preview') return m.tryVideo
   if (s.kind === 'execute') return m.runTitle
   return s.run.title || m.details
 })
@@ -210,6 +230,9 @@ const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.
         }}</span
         ><template v-if="admin"
           ><UiButton @click="modal = { kind: 'recipe', recipe: r }">{{ t.edit }}</UiButton
+          ><UiButton v-if="r.media.template === 'thread_comments'" @click="tryVideo(r)">{{
+            m.tryVideo
+          }}</UiButton
           ><UiButton v-if="r.frequency !== 'watch'" @click="execute(r)">{{ m.run }}</UiButton></template
         ></UiItem
       >
@@ -275,6 +298,22 @@ const recipeName = (id: string) => data.value.recipes.find((r) => r.id === id)?.
       :admin="admin"
       @saved="saved()"
     />
+    <form
+      v-else-if="modal.kind === 'preview' && admin"
+      class="stack"
+      @submit.prevent="preview.mutate(modal.recipe.id)"
+    >
+      <p>{{ m.tryHint }}</p>
+      <label v-if="linkPreview(modal.recipe.sourceId)"
+        >{{ m.tryLink }}<input type="url" v-model="locator"
+      /></label>
+      <p v-if="preview.error.value" class="form-error" role="alert">
+        {{ preview.error.value.message }}
+      </p>
+      <div class="modal-foot">
+        <UiButton type="submit" primary :disabled="preview.isPending.value">{{ m.tryVideo }}</UiButton>
+      </div>
+    </form>
     <div v-else-if="modal.kind === 'execute' && admin" class="stack">
       <h3>{{ modal.recipe.name }}</h3>
       <p>{{ m.runHint }}</p>

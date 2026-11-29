@@ -1,5 +1,6 @@
 import { hostName, publisherUrl, sourceError } from './network.mjs'
 
+import { isLink, isImport, linkPlatforms, parsePostLink, platformOf } from './conversation-links.mjs'
 import { parseReplies, commentLimit } from './thread-script.mjs'
 
 const MAX = Object.freeze({
@@ -60,6 +61,32 @@ export const providerCatalog = [
     feed,
     BOTH,
     'Nhận bài, tệp gốc, transcript và stem từ manifest được cấp phép.',
+  ),
+  ...Object.entries(linkPlatforms).map(([platform, label]) =>
+    define(
+      platform + '_link',
+      label + ' · dán liên kết bài',
+      'Liên kết HTTPS đầy đủ',
+      platform === 'youtube'
+        ? yt
+        : platform === 'x'
+          ? ['bearerToken', 'accessToken']
+          : platform === 'tiktok'
+            ? ['businessToken']
+            : access,
+      ['latest'],
+      platform === 'tiktok'
+        ? 'Video công khai dùng liên kết @tác_giả/video/ID. Đọc bình luận cần Business ID và token Organic của chủ video.'
+        : 'Dán liên kết bài rồi lưu khóa đọc của nền tảng. Chỉ lấy nội dung tài khoản được phép xem.',
+    ),
+  ),
+  define(
+    'reddit_hot',
+    'Reddit · bài hot trong cộng đồng',
+    'Tên subreddit (ví dụ gaming)',
+    access,
+    ['hot'],
+    'Dùng OAuth có quyền read. Thứ tự hot do Reddit xếp trong cộng đồng đã chọn.',
   ),
   define(
     'google_trends',
@@ -159,7 +186,7 @@ export const providerCatalog = [
     'tiktok_account',
     'TikTok · tài khoản đã cấp quyền',
     'me hoặc Open ID',
-    access,
+    ['accessToken', 'businessToken'],
     BOTH,
     'Display API video.list của chủ token, không phải tìm toàn TikTok.',
   ),
@@ -180,9 +207,17 @@ export const providerCatalog = [
     'Đọc các bài Douyin từ danh sách nhà xuất bản chia sẻ, gồm bài mới và điểm hot do nguồn cung cấp.',
   ),
 ]
+const originalImport = providerCatalog.find((p) => p.id === 'threads_selection')
+providerCatalog.push({
+  ...originalImport,
+  id: 'conversation_import',
+  label: 'Hội thoại · nhập nguyên văn',
+  locatorLabel: 'Liên kết bài trên nền tảng nguồn',
+})
 const publisherTypes = new Set(['publisher_rss', 'publisher_json', 'douyin_feed'])
 export const isPublisherType = (type) => publisherTypes.has(type)
 const pattern = {
+  reddit_hot: /^[a-zA-Z0-9_]{2,21}$/,
   threads_post: /^\d{1,32}$/,
   threads_selection: /^https:\/\/(?:www\.)?threads\.(?:net|com)\/@[\w.]+\/post\/[\w-]+\/?$/i,
   google_trends: /^[A-Za-z]{2}$/,
@@ -215,6 +250,8 @@ export function validateSource(source) {
   const raw = source.settings || {}
   if (typeof raw !== 'object' || Array.isArray(raw)) sourceError('Thiết lập nguồn không hợp lệ.')
   let locator = String(source.locator || '').trim()
+  if (isLink(type)) locator = parsePostLink(locator, platformOf(type)).url
+  if (type === 'conversation_import') locator = parsePostLink(locator, undefined, true).url
   if (type === 'threads_selection') locator = locator.split(/[?#]/)[0].replace(/\/$/, '')
   if (isPublisherType(type) || type === 'public_html') locator = publisherUrl(locator).href
   else if (
@@ -234,7 +271,7 @@ export function validateSource(source) {
     )
   )
     sourceError('Nhập URL công khai không chứa khóa truy cập.')
-  if (type === 'threads_selection') {
+  if (isImport(type)) {
     for (const key of ['topic', 'comments']) {
       if (typeof raw[key] !== 'string' || !raw[key].trim() || raw[key].length > commentLimit.text)
         sourceError('Điền chủ đề và các bình luận, tối đa 24.000 ký tự mỗi ô.')
@@ -274,7 +311,11 @@ export function validateSource(source) {
     if (!/^[a-z]{2}$/i.test(raw.regionCode)) sourceError('Mã vùng YouTube không hợp lệ.')
     settings.regionCode = String(raw.regionCode).toUpperCase()
   }
-  if (type === 'facebook_page') {
+  if (platformOf(type) === 'tiktok' && raw.businessId) {
+    if (!/^[a-zA-Z0-9_.-]{1,200}$/.test(raw.businessId)) sourceError('Business ID TikTok không hợp lệ.')
+    settings.businessId = raw.businessId
+  }
+  if (platformOf(type) === 'facebook') {
     settings.apiVersion = raw.apiVersion || 'v27.0'
     if (!/^v\d{1,3}\.\d{1,2}$/.test(settings.apiVersion))
       sourceError('Phiên bản Graph API không hợp lệ.')

@@ -32,6 +32,9 @@ jobs:
           image="ghcr.io/tuyentran2k1213/tool:$GITHUB_SHA"
           docker run --rm --entrypoint node "$image" media-worker/cli.mjs status | jq -e '.ffmpeg == true'
           docker run --rm --entrypoint /srv/studio/media-worker/.venv/bin/python "$image" -c 'from vieneu import Vieneu; from faster_whisper import WhisperModel'
+          docker run --rm -i --workdir /tmp --entrypoint /srv/studio/media-worker/.venv/bin/python "$image" /srv/studio/media-worker/comment_cards.py <<'JSON'
+          {"layout":"framed","platform":"Reddit","meta":[{}],"cues":[{"block":0,"text":"Đọc đúng dấu tiếng Việt.","start":0.2,"end":1.5}]}
+          JSON
       - name: Publish immutable revision
         id: publish
         env:
