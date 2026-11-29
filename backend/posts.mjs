@@ -107,7 +107,8 @@ export function createPosts(db, channels, delivery, media) {
       ids = []
     return tx(db, () => {
       if (old) {
-        for (const j of jobsFor(delivery.list(wid), pid)) delivery.removeForEdit(wid, j.id)
+        if (old.scheduled_at)
+          for (const j of jobsFor(delivery.list(wid), pid)) delivery.removeForEdit(wid, j.id)
         db.prepare('DELETE FROM posts WHERE workspace_id=? AND id=?').run(wid, pid)
       }
       for (let n = 0; n < count; n++) {

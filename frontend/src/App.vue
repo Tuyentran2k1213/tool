@@ -167,6 +167,10 @@ const activePost = computed(
             @compose="compose()" /><LibraryView
             v-else-if="page === 'library' && !stateQuery.isPending.value"
             :state="state"
+            :key="String(session.workspace?.id)"
+            :workspace="session.workspace?.id"
+            :admin="admin"
+            @refresh="refresh"
             @open="show"
         /></template>
         <GuideView v-else-if="page === 'guide'" :state="state" :admin="admin" @go="navigate" />

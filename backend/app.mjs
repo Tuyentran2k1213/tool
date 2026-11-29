@@ -10,6 +10,7 @@ import { createMedia } from './media.mjs'
 import { createChannels } from './channels.mjs'
 import { createOAuth } from './oauth.mjs'
 import { createPosts } from './posts.mjs'
+import { createPostQueue } from './post-queue.mjs'
 import { registerWatchHooks } from './automation/watch-hooks.mjs'
 import { createAutomation } from './automation/runtime.mjs'
 import { mediaAccess, sendAsset } from './media-access.mjs'
@@ -64,6 +65,7 @@ export function createApp({
     },
   })
   const posts = createPosts(db, channels, delivery, media)
+  const postQueue = createPostQueue(db, posts, clock)
   const automation = createAutomation({
     store,
     channels,
@@ -152,6 +154,15 @@ export function createApp({
     origin,
   })
   app.get('/api/session', async (req) => auth.info(sessionFor(req)))
+  app.get('/api/post-queue/:account', async (req) =>
+    postQueue.view(requireUser(req).workspaceId, req.params.account),
+  )
+  app.post('/api/post-queue/settings', async (req) =>
+    postQueue.configure(requireUser(req), req.body || {}),
+  )
+  app.post('/api/post-queue/schedule', async (req) =>
+    postQueue.schedule(requireUser(req), req.body || {}),
+  )
   app.get('/api/operations', async (req) =>
     delivery.operations.list(requireUser(req).workspaceId, req.query),
   )

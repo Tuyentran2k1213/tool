@@ -1,0 +1,23 @@
+export const queueText = {
+  title: 'Hàng chờ theo tài khoản',
+  intro: 'Chọn tài khoản để xem giờ đăng và xếp bản nháp.',
+  pick: 'Chọn tài khoản đăng',
+  days: 'Ngày đăng trong tuần',
+  labels: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+  times: 'Giờ đăng (giờ Việt Nam)',
+  timesHint:
+    'Nhập tối đa 8 giờ, cách nhau bằng dấu phẩy, ví dụ 09:00, 18:30. Đổi khung giờ chỉ áp dụng cho lần xếp bài tiếp theo.',
+  save: 'Lưu khung giờ',
+  emptyRule: 'Quản trị viên cần lưu khung giờ cho tài khoản này trước khi xếp bài.',
+  next: 'Giờ trống gần nhất',
+  noRoom: 'Đã hết giờ trống trong một năm tới.',
+  drafts: 'Bản nháp để xếp lịch',
+  hint: 'Trong Soạn bài, chọn đúng một tài khoản, thêm chữ, ảnh hoặc video rồi lưu nháp. Đánh dấu các bản nháp theo thứ tự muốn đăng.',
+  schedule: 'Xếp các bài đã chọn',
+  count: 'Số bài đã chọn',
+  receipt: 'Đã xếp lịch',
+  saved: 'Đã lưu khung giờ.',
+  unsaved: 'Lưu thay đổi khung giờ trước khi xếp bài.',
+  reload: 'Tải lại khung giờ',
+  noDrafts: 'Chưa có bản nháp riêng cho tài khoản này.',
+} as const

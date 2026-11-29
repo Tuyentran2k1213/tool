@@ -52,6 +52,97 @@ test('operations endpoints expose authenticated workspace receipts and journal t
   assert.deepEqual((await call(url, undefined, owner)).data.items, [])
   assert.equal((await call(historyPath, undefined, owner)).status, 404)
 })
+test('per-account slots reserve whole minutes, preserve media and roll back a mixed batch', async (t) => {
+  const now = Date.now()
+  const monday = new Date(now + 8 * 86_400_000)
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7))
+  monday.setUTCHours(0, 0, 0, 0)
+  const base = +monday
+  const hour = 3_600_000
+  let clock = base + hour
+  const calls = []
+  const { call, owner, delivery } = await harness(t, {
+    clock: () => clock,
+    fetchImpl: async (url, opts) => {
+      calls.push({ url, body: JSON.parse(opts.body) })
+      return Response.json({ data: { id: 'posted-once' } })
+    },
+  })
+  const post = async (path, body) => {
+    const res = await call('/api/' + path, body, owner)
+    assert.equal(res.status, 200, JSON.stringify(res.data))
+    return res.data
+  }
+  const a = (await post('accounts', { name: 'Page A', platform: 'facebook_page' })).id,
+    b = (await post('accounts', { name: 'X B', platform: 'x', secrets: { accessToken: 'fixture' } })).id
+  const rule = { days: [1], times: ['10:00', '09:00'], revision: 0 }
+  const configure = (accountId) => post('post-queue/settings', { ...rule, accountId })
+  await configure(a)
+  await configure(b)
+  assert.equal((await call('/api/post-queue/settings', { ...rule, accountId: a }, owner)).status, 409)
+  assert.equal((await call('/api/post-queue/' + a)).status, 401)
+  const mediaUrl = 'https://example.org/photo.jpg'
+  const target = (accountId) => ({
+    accountId,
+    format: 'photo',
+    mode: 'manual',
+    mediaUrl,
+    body: 'Nội dung riêng',
+  })
+  const draft = async (title, ids, scheduledAt) =>
+    (await post('posts', { title, body: 'Gốc', targets: ids.map(target), scheduledAt })).id
+  await draft('Occupied minute', [a], new Date(base + 2 * hour + 20_000).toISOString())
+  const first = await draft('First', [a]),
+    second = await draft('Second', [a]),
+    other = (
+      await post('posts', {
+        title: 'Other',
+        body: 'Bản tin X',
+        targets: [{ accountId: b, format: 'text', mode: 'api' }],
+      })
+    ).id,
+    multi = (
+      await post('posts', {
+        title: 'Multi',
+        targets: [target(a), { accountId: b, format: 'text', mode: 'manual' }],
+      })
+    ).id
+  const queue = (accountId, ids) =>
+    call('/api/post-queue/schedule', { accountId, revision: 1, ids }, owner)
+  for (const invalid of [other, multi]) assert.equal((await queue(a, [first, invalid])).status, 409)
+  assert.equal((await post('state', undefined)).posts.find((p) => p.id === first).scheduledAt, null)
+  const results = await Promise.all([queue(a, [second, first]), queue(a, [second, first])])
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
+  const entries = results.find((r) => r.status === 200).data.entries
+  assert.deepEqual(entries, [
+    { id: second, scheduledAt: new Date(base + 3 * hour).toISOString() },
+    { id: first, scheduledAt: new Date(base + 7 * 24 * hour + 2 * hour).toISOString() },
+  ])
+  assert.equal(
+    (await queue(b, [other])).data.entries[0].scheduledAt,
+    new Date(base + 2 * hour).toISOString(),
+  )
+  const saved = (await post('state', undefined)).posts.find((p) => p.id === first).targets
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].mediaUrl, mediaUrl)
+  assert.equal(saved[0].body, 'Nội dung riêng')
+  assert.equal(saved[0].mode, 'manual')
+  await delivery.tick()
+  assert.equal(calls.length, 0)
+  clock = base + 3 * hour
+  await delivery.tick()
+  await delivery.tick()
+  assert.deepEqual(
+    calls.map((c) => c.body),
+    [{ text: 'Bản tin X' }],
+  )
+  const delivered = (await post('state', undefined)).posts
+  assert.equal(delivered.find((p) => p.id === other).targets[0].status, 'published')
+  assert.equal(delivered.find((p) => p.id === second).targets[0].status, 'awaiting_manual')
+  await post('workspaces', { name: 'Khác' })
+  assert.equal((await call('/api/post-queue/' + a, undefined, owner)).status, 404)
+  assert.equal((await queue(a, [first])).status, 404)
+})
 async function harness(t, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kenh-test-'))
   const { beforeBoot, ...config } = options
