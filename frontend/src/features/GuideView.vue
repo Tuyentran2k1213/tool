@@ -108,6 +108,12 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
       <h2>{{ q.title }}</h2>
       <p>{{ q.intro }}</p>
       <details>
+        <summary>{{ m.openAiGuide }}</summary>
+        <ol>
+          <li v-for="step in m.aiGuideSteps" :key="step">{{ step }}</li>
+        </ol>
+      </details>
+      <details>
         <summary>{{ q.facebookTitle }}</summary>
         <ol>
           <li v-for="step in q.facebookSteps" :key="step">{{ step }}</li>

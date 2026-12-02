@@ -1,4 +1,44 @@
 export const automationText = {
+  useLanguageAI: 'Dùng AI ngôn ngữ cho quy trình',
+  rewriteAI: 'Dùng AI viết lại bài',
+  noLanguageAI:
+    'Lấy tin, lọc chủ đề, áp mẫu và hashtag, duyệt, xếp lịch và gửi bài đều chạy không cần AI.',
+  keepCopy: 'Tắt viết lại để giữ nguyên nội dung gốc và áp mẫu của từng tài khoản.',
+  silent: 'Thẻ chữ, không giọng đọc · không cần AI',
+  speechRequired: 'Cần model giọng đọc VieNeu-TTS trên máy chủ.',
+  captionsOnly: 'Chỉ dùng phụ đề có sẵn (tắt AI nhận diện giọng nói)',
+  asrRequired: 'Nếu nguồn thiếu phụ đề, bước này cần model nhận diện giọng nói trên máy chủ.',
+  captionMode: 'Ngôn ngữ nội dung phụ đề',
+  captionOriginal: 'Giữ nguyên lời nguồn · không dùng AI dịch',
+  captionVi: 'Tiếng Việt',
+  translationOn:
+    'Lời nguồn tiếng nước ngoài cần AI dịch. Phụ đề đã bằng tiếng Việt sẽ được dùng trực tiếp.',
+  translationOff:
+    'AI ngôn ngữ đang tắt. Để có tiếng Việt, cung cấp phụ đề tiếng Việt có mốc thời gian. Nếu chỉ làm phụ đề, bạn cũng có thể chọn giữ nguyên lời nguồn.',
+  suppliedSrt: 'Phụ đề tiếng Việt cho một bài (SRT, tùy chọn)',
+  suppliedHint:
+    'Dán SRT của chính video này và nhập ID hoặc URL tương ứng. Studio dùng trực tiếp bản này trước bước nhận diện và dịch.',
+  deviceAI: 'Máy chạy AI',
+  workerEngine: 'Chế độ worker',
+  assisted: 'Có người hỗ trợ · dùng ứng dụng Codex hoặc Claude của bạn',
+  ollamaEngine: 'Tự động · Ollama cục bộ',
+  lmstudioEngine: 'Tự động · LM Studio cục bộ',
+  codexEngine: 'Tự động · Codex CLI trên máy (gửi văn bản đến OpenAI)',
+  agentSetup:
+    'Trên máy đã ghép, mở terminal trong thư mục chứa kenh-agent và device.json. Chạy lệnh bên dưới ở cửa sổ riêng trong khi dùng quy trình. Tham số model phải trùng tên model bạn đã tải và mở.',
+  agentDesc: 'Tác vụ văn bản được gửi tới máy đã ghép trong workspace. Studio đếm lượt yêu cầu; mức sử dụng thuê bao do ứng dụng trên máy báo.',
+  workerMissing: 'Worker chưa sẵn sàng với cấu hình này.',
+  workerReady: 'Worker đã kết nối với đúng model.',
+  openAiGuide: 'Hướng dẫn chạy không AI và dùng máy agent',
+  aiGuideSteps: [
+    'Không dùng AI: tắt Dùng AI ngôn ngữ, chọn nguồn và mẫu nội dung của tài khoản. Quy trình giữ phần thân nguồn, áp mẫu và hashtag rồi duyệt hoặc đăng theo lịch. Muốn dựng video bình luận không giọng đọc, chọn Thẻ chữ, không giọng đọc.',
+    'Nếu muốn phụ đề mà không chạy model, bật Chỉ dùng phụ đề có sẵn. Dùng cues trong feed hoặc dán SRT tiếng Việt kèm đúng ID/URL của một bài. Muốn giữ phụ đề nước ngoài, chọn Giữ nguyên lời nguồn. Khi thiếu dữ liệu bắt buộc, bài dừng ở Kết quả chạy để bạn bổ sung và thử lại.',
+    'Để chạy AI trên laptop, ghép máy ở Máy kết nối. Dùng bản agent có lệnh ai. Trên Windows, mở PowerShell trong thư mục %LOCALAPPDATA%\\KenhStudio\\agents\\<ID máy>; trên macOS/Linux mở ~/.local/share/kenh-studio/agents/<ID máy>. Để nguyên cửa sổ đang chạy agent và mở cửa sổ thứ hai cho worker AI.',
+    'Tự động hoàn toàn: tải model trong Ollama hoặc LM Studio. Với LM Studio, bật Local Server trên cổng 1234. Trong Tự động hóa → Dịch vụ AI, cấu hình AI trên máy agent đã ghép, chọn máy, chế độ và nhập đúng tên model. Chạy lệnh hiển thị trên máy đó. Trong quy trình, bật AI ngôn ngữ và chọn nhà cung cấp agent.',
+    'Codex tự động: cài Codex CLI hiện hành và đăng nhập trực tiếp trên chính máy đó. Chọn Codex CLI, đặt model là default để dùng mặc định, rồi chạy worker. CLI gửi văn bản đến OpenAI và dùng hạn mức của tài khoản đang đăng nhập. Chỉ bật trên máy và workspace mà bạn muốn cấp quyền sử dụng hạn mức.',
+    'Nếu dùng Codex hoặc Claude với tài khoản cá nhân, chọn Có người hỗ trợ và nhập manual vào ô model. Khi có bài, terminal in đường dẫn prompt.txt và answer.json. Mở prompt.txt bằng ứng dụng của bạn rồi lưu câu trả lời JSON vào answer.json trong 4 phút. Bước này cần người thao tác. Studio không cần cookie hoặc mã truy cập thuê bao.',
+    'Nếu chỉ cần dịch, bỏ chọn Dùng AI viết lại bài. Giọng đọc và nhận diện âm thanh là model riêng chạy trên máy chủ dựng video. Khi worker AI mất kết nối, xem lỗi ở Kết quả chạy, khởi động lại worker rồi bấm thử lại.',
+  ],
   downloadResult: 'Tải tệp đã dựng',
   importFacebook: 'Video gửi từ Facebook',
   chooseFacebookRecipe: 'Chọn quy trình Facebook',
@@ -39,9 +79,9 @@ export const automationText = {
   tryVideo: 'Dựng thử để duyệt',
   tryLink: 'Liên kết bài cùng nền tảng (tùy chọn)',
   tryHint:
-    'Để trống để lấy một bài theo nguồn và thứ tự của quy trình. Bản dựng thử dùng lời nguồn và giọng cục bộ, rồi chờ bạn duyệt trong Kết quả chạy.',
+    'Để trống để lấy một bài theo quy trình. Bản dựng thử giữ lời nguồn, tắt AI ngôn ngữ và dùng các tùy chọn giọng, phụ đề của bạn. Bản dựng chờ duyệt trong Kết quả chạy.',
   threadHelp:
-    'Giọng đọc chạy tại máy chủ, giữ nguyên lời của từng bình luận. Video dọc dùng chung cho các tài khoản đích. Khi nguồn có ít bình luận hơn số đã chọn, Studio chỉ đọc những bình luận có thật.',
+    'Mỗi thẻ giữ nguyên lời bình luận. Chọn giọng cục bộ để đọc hoặc chọn thẻ chữ để dựng không cần model. Video dọc dùng chung cho các tài khoản đích.',
   background: 'Video nền dùng lại cho quy trình này',
   commentCount: 'Số bình luận tối đa',
   commentOrder: 'Chọn bình luận',

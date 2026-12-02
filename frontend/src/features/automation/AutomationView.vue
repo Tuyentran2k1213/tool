@@ -231,7 +231,7 @@ const usesSlots = (id: string) =>
         :meta="
           (data.aiConfigs.find((c) => c.provider === p.id)?.model || m.noKeys) +
           ' · ' +
-          (p.local ? m.localAI : m.needsKey)
+          (p.id === 'agent' ? m.agentDesc : p.local ? m.localAI : m.needsKey)
         "
         ><small v-if="data.aiConfigs.some((c) => c.provider === p.id)"
           >{{ m.used }} · {{ data.aiConfigs.find((c) => c.provider === p.id)?.usedToday || 0 }} /
@@ -333,6 +333,7 @@ const usesSlots = (id: string) =>
       @saved="saved()"
     /><ProviderForm
       v-else-if="modal.kind === 'provider' && admin"
+      :devices="state.devices"
       :provider="modal.provider"
       :config="configFor(modal.provider.id)"
       @saved="saved()"

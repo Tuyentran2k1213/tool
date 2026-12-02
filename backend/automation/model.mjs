@@ -2,6 +2,7 @@ import { fail, str } from '../storage.mjs'
 import { commentLimit } from '../sources/thread-script.mjs'
 import { TIME, LIMIT } from '../policy.mjs'
 import { topicSettings } from './topics.mjs'
+import { readVietnameseSrt } from './subtitles.mjs'
 export const POLICY = Object.freeze({
   minInterval: 5,
   defaultInterval: 15,
@@ -98,6 +99,7 @@ export function cleanRecipe(b, channels, wid) {
     itemsPerRun: integer(b.itemsPerRun, 1, 1, POLICY.maxItems, 'số bài'),
     dailyBudget: integer(b.dailyBudget, POLICY.recipeDefault, 0, POLICY.maxCalls, 'hạn mức AI'),
     aiProvider: str(b.aiProvider || 'none', 'AI', 32, true),
+    rewriteAI: b.rewriteAI !== false,
     approval: choice(b.approval || 'review', ['review', 'auto'], 'chế độ duyệt'),
     timing: choice(b.timing ?? 'delay', ['delay', 'account_slots'], 'lịch xuất bản'),
     delayMinutes: integer(b.delayMinutes, 0, 0, POLICY.maxDelay, 'độ trễ đăng'),
@@ -113,7 +115,7 @@ function normalizeMedia(m) {
       enabled: true,
       template: m.template,
       layout: choice(m.layout || 'classic', ['classic', 'white', 'framed'], 'mẫu thẻ'),
-      voiceMode: choice(m.voiceMode || 'single', ['single', 'rotate'], 'chế độ giọng'),
+      voiceMode: choice(m.voiceMode || 'single', ['single', 'rotate', 'silent'], 'chế độ giọng'),
       stickerId: m.layout === 'framed' ? str(m.stickerId, 'nhãn dán', 64).replace(/^local:/, '') : '',
       rightsConfirmed: true,
       voice: 'hai_dang',
@@ -134,6 +136,9 @@ function normalizeMedia(m) {
     enabled: true,
     rightsConfirmed: true,
     burnSubtitles: m.burnSubtitles === true,
+    captionMode: choice(m.captionMode || 'vietnamese', ['original', 'vietnamese'], 'ngôn ngữ phụ đề'),
+    captionsOnly: m.captionsOnly === true,
+    vietnameseSrt: str(m.vietnameseSrt, 'phụ đề SRT', POLICY.maxTranscript),
     audioMode,
     voice: 'hai_dang',
     language: choice(m.language || 'auto', ['auto', 'en', 'zh', 'vi'], 'ngôn ngữ'),
@@ -141,7 +146,10 @@ function normalizeMedia(m) {
     stemId: str(m.stemId, 'nhạc nền', 64).replace(/^local:/, ''),
     originalFor: str(m.originalFor, 'bài dùng tệp gốc', LIMIT.urlLength),
   }
-  if ((options.originalId || options.stemId) && !options.originalFor)
+  if (options.captionMode === 'original' && options.audioMode !== 'original')
+    fail(400, 'Để lồng tiếng Việt, chọn phụ đề tiếng Việt hoặc bật dịch.')
+  if (options.vietnameseSrt) readVietnameseSrt(options.vietnameseSrt)
+  if ((options.originalId || options.stemId || options.vietnameseSrt) && !options.originalFor)
     fail(400, 'Nhập ID hoặc liên kết bài gốc ứng với tệp đã tải lên.')
   if (m.cleanup?.mode) {
     const c = m.cleanup,

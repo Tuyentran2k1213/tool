@@ -86,6 +86,24 @@ test(
     assert.ok(streams.some((s) => s.codec_name === 'aac'))
   },
 )
+test(
+  'silent comment cards render an MP4 and timed captions with FFmpeg alone',
+  { skip: !caps.ffmpeg, timeout: 60000 },
+  async (t) => {
+    const f = await fixture(t),
+      outputPath = join(f.dir, 'silent.mp4')
+    const result = await runCommentReel({
+      sourcePath: f.video,
+      outputPath,
+      blocks: ['Bạn chọn gì?', 'Chọn cả hai.'],
+      voiceMode: 'silent',
+      layout: 'classic',
+    })
+    assert.match(result.srt, /Chọn cả hai/)
+    const { streams } = await probe(outputPath)
+    assert.ok(streams.some((s) => s.width === 720 && s.height === 1280 && s.codec_name === 'h264'))
+  },
+)
 test('captions preserve Vietnamese and render text as literal content', () => {
   const cues = cuesFor([{ start: 0, end: 1, text: 'Xin chào {\\i1}\nViệt Nam' }], 3)
   assert.match(srt(cues), /00:00:00,000 --> 00:00:01,000/)

@@ -2,6 +2,28 @@
 
 Mở **Tự động hóa** bằng tài khoản chủ nhóm hoặc quản trị viên. Quy trình chạy tại server ngay cả khi bạn đóng trình duyệt. Biên tập viên có thể duyệt, sửa nội dung từng đích và chọn giờ đăng. Mỗi workspace có bộ nguồn, quyền đọc, model, hạn mức và hàng đợi riêng.
 
+## Chạy khi tắt AI
+
+Trong **Tự động hóa → Quy trình → Biên tập và đăng**, công tắc **Dùng AI ngôn ngữ** điều khiển nhà cung cấp ngôn ngữ. Nguồn, hashtag, mẫu tài khoản, FFmpeg, lịch và duyệt chạy độc lập. Khi bật dịch nhưng muốn giữ nguyên bài nguồn, tắt riêng **Dùng AI viết lại bài**.
+
+| Công việc | Cách chạy không gọi model | Khi nào cần model |
+| --- | --- | --- |
+| Bài viết | Giữ nguyên nội dung nguồn, áp mẫu tài khoản và hashtag | Viết lại theo chỉ dẫn tự do hoặc dịch tự động |
+| Phụ đề | Dùng cues có sẵn hoặc dán SRT tiếng Việt kèm ID/URL đúng của bài. Bật **Chỉ dùng phụ đề có sẵn**. Có thể giữ nguyên ngôn ngữ nguồn | Nhận diện lời nói khi thiếu cues cần ASR. Tự dịch sang tiếng Việt từ cues nước ngoài cần AI ngôn ngữ |
+| Video bình luận | Chọn **Thẻ chữ, không giọng đọc** để dựng MP4 và phụ đề bằng thời gian đọc ước tính | Đọc bằng giọng tổng hợp cần VieNeu-TTS trên máy chủ dựng video |
+| Lồng tiếng Việt | Cung cấp lời Việt đã căn thời gian để bỏ bước dịch và ASR | Tạo âm thanh giọng Việt mới vẫn cần TTS |
+
+**AI trên máy agent.** Ghép máy ở **Máy kết nối**. Trong **Tự động hóa → Dịch vụ AI**, chọn **AI trên máy agent đã ghép**, máy, chế độ, tên model và hạn mức. Chạy lệnh hiển thị trong thư mục chứa bản agent mới và `device.json`. Giữ cửa sổ worker mở, rồi chọn nhà cung cấp này ở quy trình. Khi nâng cấp agent cũ, dừng tiến trình, thay binary đúng hệ điều hành/kiến trúc ở thư mục đã ghép, giữ `device.json`, rồi chạy lại.
+
+| Chế độ | Ví dụ đối số sau tên binary | Điều kiện |
+| --- | --- | --- |
+| Ollama | `ai ollama qwen3:4b` | Tải model trên máy và bật Ollama ở cổng 11434 |
+| LM Studio | `ai lmstudio ten-model` | Bật Local Server ở cổng 1234, nhập tên model mà server công bố |
+| Codex CLI | `ai codex default` | Cài Codex CLI hiện hành trong PATH và đăng nhập bằng tài khoản của chủ máy. Mỗi yêu cầu chạy trong thư mục tạm với công cụ tắt. Văn bản được gửi đến OpenAI và dùng hạn mức tài khoản |
+| Có người hỗ trợ | `ai assisted manual` | Agent tạo `prompt.txt` cho ứng dụng cá nhân (ví dụ Claude Pro) và chờ bạn lưu `answer.json` cùng thư mục trong bốn phút |
+
+Chỉ máy đã chọn trong workspace nhận đề bài. Lỗi kết nối, hết hạn hoặc JSON không hợp lệ đưa bài vào Kết quả chạy để thử lại. Bản xem thử giữ AI ngôn ngữ ở chế độ tắt. [Codex non-interactive](https://developers.openai.com/codex/noninteractive/) · [Ollama Chat](https://docs.ollama.com/api/chat) · [LM Studio](https://lmstudio.ai/docs/developer/openai-compat) · [Điều kiện dùng Claude Code](https://code.claude.com/docs/en/legal-and-compliance)
+
 ## Chọn chủ đề cho từng đích
 
 Ở mỗi đích trong quy trình, mở **Chủ đề và hashtag của đích này**. Từ khóa khớp ít nhất một cụm trong tiêu đề hoặc nội dung gốc, không phân biệt chữ hoa và dấu tiếng Việt. Hashtag đầu vào phải có đủ và khớp nguyên thẻ. Hashtag đầu ra được bổ sung sau khi áp phong cách và kiểm tra lại lúc duyệt.

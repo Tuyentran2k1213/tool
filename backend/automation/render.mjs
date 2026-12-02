@@ -6,6 +6,7 @@ import { LIMIT } from '../policy.mjs'
 import { isImport, parsePostLink, platformOf, linkPlatforms } from '../sources/conversation-links.mjs'
 import { parseReplies, selectComments } from '../sources/thread-script.mjs'
 import { translateCues } from './ai.mjs'
+import { readVietnameseSrt } from './subtitles.mjs'
 
 export async function renderMedia({ ai, ctx, item, source, media, deps, created }) {
   const options = ctx.recipe.media
@@ -100,13 +101,21 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
     let cues = [],
       stemPath
     if (options.burnSubtitles || options.audioMode !== 'original') {
-      const transcript = item.cues?.length
-        ? { cues: item.cues, language: item.transcriptLanguage || options.language }
-        : await deps.transcribeMedia({
-            sourcePath: input.filename,
-            language: options.language === 'auto' ? undefined : options.language,
-            signal,
-          })
+      const supplied =
+        options.vietnameseSrt && [item.externalId, item.url].includes(options.originalFor)
+          ? { cues: readVietnameseSrt(options.vietnameseSrt), language: 'vi' }
+          : null
+      if (options.captionsOnly && !supplied && !item.cues?.length)
+        fail(400, 'Nguồn thiếu phụ đề có mốc thời gian. Đã tắt AI nhận diện giọng nói.')
+      const transcript =
+        supplied ||
+        (item.cues?.length
+          ? { cues: item.cues, language: item.transcriptLanguage || options.language }
+          : await deps.transcribeMedia({
+              sourcePath: input.filename,
+              language: options.language === 'auto' ? undefined : options.language,
+              signal,
+            }))
       cues = await translateCues(ai, ctx, transcript.cues, transcript.language)
     }
     if (options.audioMode === 'stem')

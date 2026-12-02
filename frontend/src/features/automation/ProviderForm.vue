@@ -1,16 +1,31 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Field } from 'vee-validate'
 import { z } from 'zod'
 import { t } from '../../i18n/vi'
 import { automationText as m } from '../../i18n/automation'
-import { request } from '../../api'
+import { request, type Device } from '../../api'
 import SaveForm from '../../settings/SaveForm.vue'
 import { required, read, type FormValues } from '../../settings/model'
 import UiField from '../../shared/UiField.vue'
 import type { Provider, ProviderConfig } from './model'
-const props = defineProps<{ provider: Provider; config?: ProviderConfig }>()
+const props = defineProps<{ provider: Provider; config?: ProviderConfig; devices?: Device[] }>()
+const engine = ref(props.config?.engine || 'ollama')
+const deviceId = ref(props.config?.deviceId || '')
+const machine = computed(() => props.devices?.find((d) => d.id === deviceId.value))
+const exampleModel = computed(() =>
+  engine.value === 'assisted' ? 'manual' : engine.value === 'codex' ? 'default' : 'qwen3:4b',
+)
 const emit = defineEmits<{ saved: [] }>()
+function workerCommand(value: unknown) {
+  const model = typeof value === 'string' && /^[\w./:-]+$/.test(value) ? value : exampleModel.value
+  return [
+    machine.value?.platform === 'windows' ? '.\\kenh-agent.exe' : './kenh-agent',
+    'ai',
+    engine.value,
+    model,
+  ].join(' ')
+}
 const key = ref(''),
   remove = ref(false)
 const schema = z.object({ model: required(200), limit: z.coerce.number().int().min(1).max(1000) })
@@ -19,6 +34,7 @@ async function save(v: FormValues) {
     provider: props.provider.id,
     model: read(v, 'model').trim(),
     limit: Number(v.limit),
+    ...(props.provider.id === 'agent' ? { engine: engine.value, deviceId: deviceId.value } : {}),
     ...(props.provider.needsKey
       ? remove.value
         ? { secret: null }
@@ -36,7 +52,37 @@ async function save(v: FormValues) {
     :schema="schema"
     :save="save"
     :initial="{ model: config?.model || '', limit: config?.limit || 20 }"
-    ><p class="notice">{{ provider.local ? m.localAI : m.needsKey }}</p>
+    v-slot="{ values }"
+    ><p class="notice">
+      {{ provider.id === 'agent' ? m.agentDesc : provider.local ? m.localAI : m.needsKey }}
+    </p>
+    <template v-if="provider.id === 'agent'">
+      <UiField :label="m.deviceAI"
+        ><select required v-model="deviceId">
+          <option value="" disabled>{{ m.deviceAI }}</option>
+          <option v-for="d in devices?.filter((d) => !d.pending)" :key="d.id" :value="d.id">
+            {{ d.name }}
+          </option>
+        </select></UiField
+      >
+      <UiField :label="m.workerEngine"
+        ><select v-model="engine">
+          <option value="ollama">{{ m.ollamaEngine }}</option>
+          <option value="lmstudio">{{ m.lmstudioEngine }}</option>
+          <option value="codex">{{ m.codexEngine }}</option>
+          <option value="assisted">{{ m.assisted }}</option>
+        </select></UiField
+      >
+      <p>{{ m.agentSetup }}</p>
+      <code>{{ workerCommand(values.model) }}</code>
+      <p role="status">
+        {{
+          machine?.aiWorker?.engine === engine && machine.aiWorker.model === values?.model
+            ? m.workerReady
+            : m.workerMissing
+        }}
+      </p>
+    </template>
     <UiField :label="m.model" :hint="m.providerHint"
       ><Field name="model" required maxlength="200" /></UiField
     ><UiField :label="m.providerLimit" :hint="m.callCapHint"

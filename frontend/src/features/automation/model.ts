@@ -32,6 +32,8 @@ export interface ProviderConfig {
   provider: string
   model: string
   limit: number
+  deviceId?: string
+  engine?: string
   hasKey: boolean
   usedToday: number
   inputTokens?: number
@@ -56,7 +58,10 @@ export interface Cleanup {
 export interface MediaSettings {
   template?: 'original' | 'thread_comments'
   layout?: 'white' | 'framed' | 'classic'
-  voiceMode?: 'rotate' | 'single'
+  voiceMode?: 'rotate' | 'single' | 'silent'
+  captionMode?: 'vietnamese' | 'original'
+  captionsOnly?: boolean
+  vietnameseSrt?: string
   stickerId?: string
   commentCount?: number
   commentOrder?: 'source' | 'reactions'
@@ -85,6 +90,7 @@ export interface Recipe {
   itemsPerRun: number
   dailyBudget: number
   aiProvider: string
+  rewriteAI?: boolean
   approval: 'review' | 'auto'
   timing?: 'delay' | 'account_slots'
   delayMinutes: number
@@ -166,6 +172,8 @@ export const initialMedia = (): MediaSettings => ({
   audioMode: 'original',
   voice: 'hai_dang',
   burnSubtitles: false,
+  captionMode: 'vietnamese',
+  captionsOnly: true,
   language: 'auto',
   rightsConfirmed: false,
 })
@@ -181,6 +189,7 @@ export const newRecipe = (sourceId: string): Omit<Recipe, 'id'> => ({
   itemsPerRun: 1,
   dailyBudget: 5,
   aiProvider: 'none',
+  rewriteAI: true,
   approval: 'review',
   timing: 'delay',
   delayMinutes: 10,

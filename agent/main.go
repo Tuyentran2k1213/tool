@@ -256,7 +256,7 @@ func monitor(ctx context.Context, d device, dir string) error {
 
 func run(ctx context.Context, argv []string) error {
 	if len(argv) == 0 {
-		return errors.New("lệnh: connect | run | jobs | show ID | prepare ID | configure-browser | setup-openclaw")
+		return errors.New("lệnh: connect | run | jobs | show ID | prepare ID | configure-browser | setup-openclaw | ai ENGINE MODEL")
 	}
 	path, err := statePath()
 	if err != nil {
@@ -296,6 +296,9 @@ func run(ctx context.Context, argv []string) error {
 	}
 	if argv[0] == "configure-browser" {
 		return configureBrowser(ctx, newTransport(d.Server, d.Token), filepath.Dir(path))
+	}
+	if argv[0] == "ai" {
+		return aiWorker(ctx, newTransport(d.Server, d.Token), argv[1:])
 	}
 	if argv[0] == "run" {
 		return monitor(ctx, d, filepath.Dir(path))

@@ -233,6 +233,109 @@ test('Page post and video permalinks share the same video deduplication key in o
   await automation.tick()
   assert.equal((await auto('')).runs.length, 1)
 })
+test('bound Vietnamese SRT skips transcription, translation and optional rewriting; missing cues stop before publication', async (t) => {
+  const captions = []
+  const { auto, spec, state, row, automation, a } = await setup(t, {
+    downloadPublisherMedia: async ({ destination }) => {
+      await writeFile(destination, 'original')
+      return { mime: 'video/mp4' }
+    },
+    transcribeMedia: async () => {
+      throw Error('ASR unexpectedly invoked')
+    },
+    runMediaJob: async ({ options, outputPath }) => {
+      captions.push(options.cues)
+      await writeFile(outputPath, 'rendered')
+      return { mime: 'video/mp4' }
+    },
+  })
+  const recipe = await auto('/recipes', {
+    ...spec,
+    aiProvider: 'openai',
+    rewriteAI: false,
+    targets: [{ accountId: a.id, format: 'video', mode: 'manual' }],
+    media: {
+      enabled: true,
+      rightsConfirmed: true,
+      burnSubtitles: true,
+      captionsOnly: true,
+      originalFor: 'bound',
+      vietnameseSrt: '1\n00:00:00,000 --> 00:00:01,200\nXin chào',
+    },
+  })
+  state.rows = ['bound', 'other'].map((id, i) => ({
+    ...row(id, 2 - i),
+    mediaUrl: 'https://media.example.org/movie.mp4',
+  }))
+  await auto('/run', recipe)
+  await automation.tick()
+  assert.equal((await auto('')).runs[0].status, 'review')
+  assert.deepEqual(captions, [[{ start: 0, end: 1.2, text: 'Xin chào' }]])
+  state.now += 5 * 60000
+  await automation.tick()
+  const latest = (await auto('')).runs[0]
+  assert.equal(latest.status, 'failed')
+  assert.match(latest.detail, /thiếu phụ đề/)
+  assert.equal(captions.length, 1)
+  assert.equal(state.ai, 0)
+})
+test('agent AI handles offline, workspace binding, one claim, validated result and duplicate submission', async (t) => {
+  const { auto, request, spec, row, state, automation } = await setup(t)
+  const device = async (name) => {
+    const pairResponse = await request('/api/devices/pair', { name, accountIds: [] })
+    assert.equal(pairResponse.statusCode, 201)
+    const paired = pairResponse.json()
+    const claimResponse = await request('/api/device-agent/claim', { code: paired.code })
+    assert.equal(claimResponse.statusCode, 201)
+    const claimed = claimResponse.json()
+    return {
+      id: paired.id,
+      send: (path, body) =>
+        request('/api/device-agent/ai/' + path, body, {
+          authorization: 'Bearer ' + claimed.token,
+          cookie: '',
+        }),
+    }
+  }
+  const [worker, other] = await Promise.all([device('Laptop'), device('Spare')])
+  const config = { engine: 'ollama', model: 'fixture:local' }
+  await auto('/ai', { ...config, provider: 'agent', deviceId: worker.id, limit: 2 })
+  const recipe = await auto('/recipes', { ...spec, aiProvider: 'agent', enabled: false })
+  state.rows = [row('first', 10)]
+  await auto('/run', recipe)
+  await automation.tick()
+  let snapshot = await auto('')
+  assert.equal(snapshot.runs[0].status, 'failed')
+  assert.match(snapshot.runs[0].detail, /Worker AI/)
+  assert.equal(snapshot.aiConfigs[0].usedToday, 0)
+  assert.equal((await worker.send('poll', config)).statusCode, 200)
+  await auto('/retry', { id: snapshot.runs[0].id })
+  const running = automation.tick()
+  let job
+  try {
+    for (let i = 0; i < 50 && !job; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      job = (await worker.send('poll', config)).json().job
+    }
+    assert.ok(job)
+    assert.equal((await worker.send('poll', config)).json().job, null)
+    assert.equal((await other.send('result', { id: job.id, text: '{}' })).statusCode, 409)
+    const answer = {
+      id: job.id,
+      text: JSON.stringify({ title: 'Bản biên tập', bodies: ['Bản A', 'Bản B'] }),
+    }
+    assert.equal((await worker.send('result', answer)).statusCode, 200)
+    assert.equal((await worker.send('result', answer)).statusCode, 409)
+  } finally {
+    if (job) await worker.send('result', { id: job.id, failed: true })
+    await running
+  }
+  snapshot = await auto('')
+  assert.equal(snapshot.runs[0].status, 'review', snapshot.runs[0].detail)
+  assert.equal(snapshot.runs[0].title, 'Bản biên tập')
+  assert.equal(snapshot.aiConfigs[0].usedToday, 1)
+  assert.equal(state.ai, 0)
+})
 for (const [approval, rank] of [
   ['auto', 'hot'],
   ['review', 'latest'],

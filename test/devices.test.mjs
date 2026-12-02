@@ -10,6 +10,7 @@ import path from 'node:path'
 import http from 'node:http'
 import { once } from 'node:events'
 import { deviceArtifact, deviceRoute, initDevices } from '../backend/devices.mjs'
+import { readyAgent, askAgent } from '../backend/agent-ai.mjs'
 
 function setup(t) {
   const db = new DatabaseSync(':memory:')
@@ -49,6 +50,30 @@ function seed(db, expires = Date.now() + 60000) {
   return code
 }
 
+test('AI worker cannot serve a foreign workspace; cancellation and revoke invalidate an in-flight result', async (t) => {
+  const { db, route } = setup(t)
+  const { data: d } = route('POST', '/api/device-agent/claim', { body: { code: seed(db) } })
+  const options = { deviceId: d.id, engine: 'ollama', model: 'fixture' }
+  const send = (action, body) =>
+    route('POST', '/api/device-agent/ai/' + action, { authorization: 'Bearer ' + d.token, body })
+  send('poll', options)
+  assert.throws(() => readyAgent(db, 'two', options, options.model), /Worker AI/)
+  const control = new AbortController()
+  const pending = askAgent(
+    readyAgent(db, 'one', options, options.model),
+    { system: 'test', data: {} },
+    control.signal,
+  )
+  const { job } = send('poll', options).data
+  control.abort()
+  await assert.rejects(pending)
+  assert.equal(send('result', { id: job.id, text: '{}' }).status, 409)
+  const second = askAgent(readyAgent(db, 'one', options, options.model), { system: 'test', data: {} })
+  assert.equal(send('poll', options).status, 200)
+  assert.equal(route('DELETE', '/api/devices/' + d.id).status, 200)
+  await assert.rejects(second)
+  assert.equal(send('poll', options).status, 401)
+})
 test('device claim is single-use and access follows account assignments and membership', (t) => {
   const { db, route, user } = setup(t)
   const code = seed(db)

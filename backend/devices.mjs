@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { browserHandoff, initHandoffs } from './device-handoff.mjs'
+import { agentAIRequest, agentStatus, forgetAgent } from './agent-ai.mjs'
 
 const pairLifetime = 600_000
 const onlineWindow = 90_000
@@ -163,6 +164,8 @@ function agentRoute({ db, method, path, body = {}, authorization, getAccount }, 
   }
   const device = deviceIdentity(db, authorization)
   if (!device) return fail(401, 'Máy đã ngắt kết nối hoặc quyền đã bị thu hồi.')
+  if (method === 'POST' && path.startsWith('/api/device-agent/ai/'))
+    return agentAIRequest(db, device, path.slice('/api/device-agent/ai/'.length), body, now)
   if (path.startsWith('/api/device-agent/browser/'))
     return browserHandoff({ db, device, now, method, path, body, getAccount })
   if (method === 'POST' && path === '/api/device-agent/heartbeat') {
@@ -219,7 +222,7 @@ export function deviceRoute(args) {
       AND (code_hash IS NULL OR expires_at>?) ORDER BY created_at DESC`,
       )
       .all(...scope, now)
-    return ok({ devices: rows.map((d) => view(d, now)) })
+    return ok({ devices: rows.map((d) => ({ ...view(d, now), aiWorker: agentStatus(db, d.id, now) })) })
   }
   if (!privileged(user.role)) return fail(403, 'Cần quyền quản trị để quản lý máy.')
   if (method === 'POST' && path === '/api/devices/pair') {
@@ -255,6 +258,7 @@ export function deviceRoute(args) {
     const removed = db
       .prepare('DELETE FROM agent_devices WHERE id=? AND workspace_id=? AND owner_id=?')
       .run(match[1], ...scope)
+    if (removed.changes) forgetAgent(db, match[1])
     return removed.changes ? ok({ revoked: true }) : fail(404, 'Không tìm thấy máy.')
   }
   if (method === 'PATCH') {

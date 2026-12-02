@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { automationText as m } from '../../i18n/automation'
 import UiField from '../../shared/UiField.vue'
 import MediaUpload from './MediaUpload.vue'
 import type { AutomationState, MediaSettings } from './model'
-const props = defineProps<{ capabilities: AutomationState['capabilities'] }>()
+const props = defineProps<{ capabilities: AutomationState['capabilities']; languageAi?: boolean }>()
 const emit = defineEmits<{ uploading: [value: boolean] }>()
 const media = defineModel<MediaSettings>({ required: true })
 const uploads = ref(new Set<string>())
@@ -15,6 +15,12 @@ function busy(which: string, v: boolean) {
   uploads.value = next
   emit('uploading', next.size > 0)
 }
+watch(
+  () => media.value.audioMode,
+  (mode) => {
+    if (mode !== 'original') media.value.captionMode = 'vietnamese'
+  },
+)
 function region(mode: string) {
   media.value.cleanup =
     mode === 'keep'
@@ -50,6 +56,7 @@ function region(mode: string) {
       >
       <template v-if="media.template === 'thread_comments'">
         <p class="hint">{{ m.threadHelp }}</p>
+        <p v-if="media.voiceMode !== 'silent'" class="notice">{{ m.speechRequired }}</p>
         <div class="grid2">
           <UiField :label="m.cardLayout"
             ><select v-model="media.layout">
@@ -60,6 +67,7 @@ function region(mode: string) {
           >
           <UiField :label="m.voices"
             ><select v-model="media.voiceMode">
+              <option value="silent">{{ m.silent }}</option>
               <option value="rotate">{{ m.rotate }}</option>
               <option value="single">{{ m.single }}</option>
             </select></UiField
@@ -122,6 +130,29 @@ function region(mode: string) {
             </option>
           </select></UiField
         >
+        <div v-if="media.burnSubtitles || media.audioMode !== 'original'" class="stack">
+          <UiField :label="m.captionMode"
+            ><select v-model="media.captionMode">
+              <option value="vietnamese">{{ m.captionVi }}</option>
+              <option v-if="media.audioMode === 'original'" value="original">
+                {{ m.captionOriginal }}
+              </option>
+            </select></UiField
+          >
+          <p v-if="media.captionMode !== 'original'" class="notice">
+            {{ languageAi ? m.translationOn : m.translationOff }}
+          </p>
+          <label class="checkline"
+            ><input type="checkbox" v-model="media.captionsOnly" role="switch" />{{
+              m.captionsOnly
+            }}</label
+          >
+          <p v-if="!media.captionsOnly" class="hint">{{ m.asrRequired }}</p>
+          <UiField :label="m.suppliedSrt" :hint="m.suppliedHint">
+            <textarea v-model="media.vietnameseSrt" rows="4" maxlength="40000" />
+          </UiField>
+        </div>
+        <p v-if="media.audioMode !== 'original'" class="notice">{{ m.speechRequired }}</p>
         <template v-if="media.audioMode !== 'original'"
           ><UiField :label="m.voice"
             ><select v-model="media.voice">
@@ -137,7 +168,7 @@ function region(mode: string) {
           @busy="(v) => busy('stem', v)"
         />
         <UiField
-          v-if="media.originalId || (media.audioMode === 'stem' && media.stemId)"
+          v-if="media.originalId || media.vietnameseSrt || (media.audioMode === 'stem' && media.stemId)"
           :label="m.originalFor"
           :hint="m.originalForHint"
           ><input v-model.trim="media.originalFor" required

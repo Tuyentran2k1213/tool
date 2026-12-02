@@ -21,6 +21,7 @@ const form = ref<Omit<Recipe, 'id'>>(
         ...JSON.parse(JSON.stringify(props.recipe)),
         media: {
           ...initialMedia(),
+          captionsOnly: false,
           ...(props.recipe.media.template === 'thread_comments'
             ? { layout: 'classic' as const, voiceMode: 'single' as const }
             : {}),
@@ -40,6 +41,19 @@ watch(
   },
   { immediate: true },
 )
+const previousProvider = ref('')
+const usesLanguageAI = computed({
+  get: () => form.value.aiProvider !== 'none',
+  set: (on: boolean) => {
+    if (!on) previousProvider.value = form.value.aiProvider
+    form.value.aiProvider = on
+      ? previousProvider.value ||
+        props.model.aiConfigs[0]?.provider ||
+        props.model.aiProviders[0]?.id ||
+        'none'
+      : 'none'
+  },
+})
 const uploading = ref(false)
 const schema = z.object({ name: required(100) })
 const editMedia = computed(() => props.model.capabilities)
@@ -60,11 +74,12 @@ async function save(v: FormValues) {
   const ids = new Set(form.value.targets.map((t) => t.accountId + ':' + t.format))
   if (ids.size !== form.value.targets.length) throw Error(m.duplicateDestination)
   if (form.value.media.enabled) {
-    const { originalId, stemId, audioMode, originalFor, rightsConfirmed } = form.value.media
+    const { originalId, stemId, audioMode, originalFor, rightsConfirmed, vietnameseSrt } =
+      form.value.media
     if (!rightsConfirmed) throw Error(m.confirmRights)
     if (
       form.value.media.template !== 'thread_comments' &&
-      (originalId || (audioMode === 'stem' && stemId)) &&
+      (originalId || vietnameseSrt || (audioMode === 'stem' && stemId)) &&
       !originalFor?.trim()
     )
       throw Error(m.originalForHint)
@@ -123,7 +138,11 @@ async function save(v: FormValues) {
     </fieldset>
     <fieldset class="subform stack">
       <legend>{{ m.publishing }}</legend>
-      <div class="grid2">
+      <p class="hint">{{ m.noLanguageAI }}</p>
+      <label class="checkline"
+        ><input v-model="usesLanguageAI" type="checkbox" role="switch" />{{ m.useLanguageAI }}</label
+      >
+      <div v-if="usesLanguageAI" class="grid2">
         <UiField :label="m.provider"
           ><select v-model="form.aiProvider">
             <option value="none">{{ m.native }}</option>
@@ -133,6 +152,10 @@ async function save(v: FormValues) {
           ><input type="number" v-model.number="form.dailyBudget" min="0" max="100" required
         /></UiField>
       </div>
+      <label v-if="usesLanguageAI" class="checkline"
+        ><input v-model="form.rewriteAI" type="checkbox" role="switch" />{{ m.rewriteAI }}</label
+      >
+      <p v-if="usesLanguageAI" class="hint">{{ m.keepCopy }}</p>
       <p v-if="!providerReady" class="notice">{{ m.configureProviderFirst }}</p>
       <div class="grid2">
         <UiField :label="m.approval"
@@ -157,12 +180,17 @@ async function save(v: FormValues) {
       </div>
       <p v-if="form.approval === 'auto'" class="notice">{{ m.enableConfirm }}</p>
     </fieldset>
-    <MediaControls v-model="form.media" :capabilities="editMedia" @uploading="uploading = $event" />
+    <MediaControls
+      v-model="form.media"
+      :language-ai="usesLanguageAI"
+      :capabilities="editMedia"
+      @uploading="uploading = $event"
+    />
     <TargetsEditor
       v-model="form.targets"
       :state="state"
       :video-only="form.media.enabled && form.media.template === 'thread_comments'"
-      :uses-a-i="form.aiProvider !== 'none'"
+      :uses-a-i="usesLanguageAI && form.rewriteAI !== false"
     />
   </SaveForm>
 </template>

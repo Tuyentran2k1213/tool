@@ -68,6 +68,7 @@ export interface Device {
   lastSeen: string | null
   platform?: string
   openClawVersion?: string
+  aiWorker?: { engine: string; model: string; busy: boolean } | null
   accountIds?: Id[]
 }
 export interface State {

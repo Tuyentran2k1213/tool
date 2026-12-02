@@ -558,7 +558,7 @@ export function createAutomation({
       })
     if (action === 'preview-html') return previewPage(wid, b)
     if (action === 'watch') return watch.save(wid, b)
-    if (action === 'ai') return ai.save(wid, b)
+    if (action === 'ai') return ai.save(wid, b, user.id)
     if (action === 'recipes') {
       if (b.id && planner.rule(wid, b.id)?.active && b.timing === 'account_slots')
         fail(409, 'Tạm dừng kế hoạch chủ đề trước khi chọn khung giờ tài khoản.')

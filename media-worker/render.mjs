@@ -399,17 +399,27 @@ export async function runCommentReel({
       source = await probe(file, abort)
     check(source.video && !source.image, 'Chọn tệp video chuyển động làm nền.')
     const phrases = narration(blocks)
-    const synthesized = await speech(
-      'tts',
-      {
-        voice: 'hai_dang',
-        texts: phrases.map((p) => p.text),
-        speakers: phrases.map((p) => (voiceMode === 'rotate' ? p.block : 0)),
-      },
-      dir,
-      abort,
-    )
-    const cues = narrationTimeline(phrases, synthesized.durations),
+    const synthesized =
+      voiceMode === 'silent'
+        ? null
+        : await speech(
+            'tts',
+            {
+              voice: 'hai_dang',
+              texts: phrases.map((p) => p.text),
+              speakers: phrases.map((p) => (voiceMode === 'rotate' ? p.block : 0)),
+            },
+            dir,
+            abort,
+          )
+    const wordsPerSecond = 3,
+      minCardSeconds = 1.5
+    const durations =
+      synthesized?.durations ??
+      phrases.map((phrase) =>
+        Math.max(minCardSeconds, phrase.text.split(/\s+/u).length / wordsPerSecond),
+      )
+    const cues = narrationTimeline(phrases, durations),
       duration = cues.at(-1).end
     check(
       duration <= (shorts ? 180 : limits.duration),
@@ -417,7 +427,9 @@ export async function runCommentReel({
         ? 'Video vượt 3 phút cho YouTube Shorts. Chọn ít bình luận hơn hoặc chuyển sang Video.'
         : 'Video vượt 15 phút. Hãy giảm số bình luận.',
     )
-    const track = await ttsTrack(cues, dir, abort, synthesized),
+    const trackArgs = synthesized
+        ? ['-i', await ttsTrack(cues, dir, abort, synthesized)]
+        : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono'],
       out = path.join(dir, 'reel.mp4')
     const base = "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=720:1280,setsar=1,fps=24"
     let extra = [],
@@ -475,8 +487,7 @@ export async function runCommentReel({
         '-stream_loop',
         '-1',
         ...fileArgs(file),
-        '-i',
-        track,
+        ...trackArgs,
         ...extra,
         ...filters,
         '-map',
