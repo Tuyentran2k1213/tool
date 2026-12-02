@@ -20,7 +20,23 @@ import UiBrand from './shared/UiBrand.vue'
 import UiField from './shared/UiField.vue'
 const AutomationView = defineAsyncComponent(() => import('./features/automation/AutomationView.vue'))
 const PlannerView = defineAsyncComponent(() => import('./features/planner/PlannerView.vue'))
+function readFacebookLink() {
+  const value = new URLSearchParams(location.hash.slice(1)).get('facebook')
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    return url.origin === 'https://www.facebook.com' && !url.username && !url.password ? url.href : ''
+  } catch {
+    return ''
+  }
+}
+const incomingVideo = ref(readFacebookLink())
+function historyVideoDone() {
+  incomingVideo.value = ''
+  history.replaceState(null, '', '#automation')
+}
 function readPage() {
+  if (incomingVideo.value) return 'automation'
   const hash = location.hash.slice(1) as Page
   return pages.includes(hash) ? hash : 'calendar'
 }
@@ -59,6 +75,7 @@ watch(
 )
 const automationTab = ref<'recipes' | 'sources' | 'runs'>('recipes')
 function navigate(p: Page, tab: 'recipes' | 'sources' | 'runs' = 'recipes') {
+  incomingVideo.value = ''
   automationTab.value = tab
   operationsFilter.value = { status: '', accountId: '' }
   page.value = p
@@ -182,6 +199,8 @@ const activePost = computed(
           @setup="navigate('automation')"
         />
         <AutomationView
+          :incoming-video="incomingVideo"
+          @consume-video="historyVideoDone"
           :initial-tab="automationTab"
           :watch-page="page === 'watch'"
           v-else-if="(page === 'automation' || page === 'watch') && session.workspace && session.user"

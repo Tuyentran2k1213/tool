@@ -89,6 +89,9 @@ test('configuring a source recipe, reviewing styled versions and finding them in
   await page.keyboard.press('Escape')
   await button(page, 'Quy trình').click()
   await button(page, 'Sửa').click()
+  await dialog.getByText('Chủ đề và hashtag của đích này', { exact: true }).first().click()
+  await dialog.getByLabel('Từ khóa chủ đề', { exact: false }).first().fill('giải đua')
+  await dialog.getByLabel('Hashtag thêm vào bài đăng', { exact: false }).first().fill('#Racing')
   await dialog.getByLabel('Bật lịch tự động').check()
   await dialog.getByLabel('Cách chọn giờ đăng').selectOption('account_slots')
   await capture(dialog.getByRole('group', { name: 'Lịch và hạn mức', exact: true }), 'source-ranking')
@@ -105,7 +108,7 @@ test('configuring a source recipe, reviewing styled versions and finding them in
   await button(page, 'Làm mới').click()
   await button(page, 'Duyệt kết quả').click()
   const versions = dialog.getByLabel('Nội dung để đăng', { exact: true })
-  await expect(versions.first()).toHaveValue('Tin nhanh · Vòng loại mở lúc 19 giờ thứ Bảy.')
+  await expect(versions.first()).toHaveValue('Tin nhanh · Vòng loại mở lúc 19 giờ thứ Bảy.\n\n#Racing')
   await expect(versions.last()).toHaveValue('Vòng loại mở lúc 19 giờ thứ Bảy. Bạn sẽ tham gia chứ?')
   await expect(dialog.locator('input[type=datetime-local]')).toHaveCount(0)
   await capture(

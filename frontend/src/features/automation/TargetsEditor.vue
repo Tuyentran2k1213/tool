@@ -96,6 +96,20 @@ function changeFormat(target: RecipeTarget, format: string) {
           </option>
         </select></UiField
       >
+      <details :open="!!(target.keywords || target.sourceTags || target.outputTags)">
+        <summary>{{ m.targetTopic }}</summary>
+        <div class="stack">
+          <UiField :label="m.keywords" :hint="m.keywordsHint"
+            ><input v-model="target.keywords" maxlength="1600"
+          /></UiField>
+          <UiField :label="m.sourceTags" :hint="m.sourceTagsHint"
+            ><input v-model="target.sourceTags" maxlength="1600"
+          /></UiField>
+          <UiField :label="m.outputTags" :hint="m.outputTagsHint"
+            ><input v-model="target.outputTags" maxlength="1600"
+          /></UiField>
+        </div>
+      </details>
       <UiField :label="m.instructions" :hint="usesAI ? undefined : m.instructionNoAI">
         <textarea rows="3" maxlength="1600" v-model="target.instruction" :disabled="!usesAI" />
       </UiField>

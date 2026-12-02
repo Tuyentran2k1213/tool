@@ -1,4 +1,5 @@
 import { sourceError } from './network.mjs'
+import { videoIdFromUrl } from './facebook-video.mjs'
 export const linkPlatforms = {
   youtube: 'YouTube',
   threads: 'Threads',
@@ -64,6 +65,14 @@ export function parsePostLink(value, expected, manual = false) {
       id = /^\/@[\w.]+\/post\/([\w-]+)\/?$/.exec(path)?.[1]
       break
     case 'facebook': {
+      const videoId = videoIdFromUrl(u)
+      if (videoId)
+        return {
+          platform,
+          id: videoId,
+          video: true,
+          url: 'https://www.facebook.com/watch/?v=' + videoId,
+        }
       const match = /^\/([\w.]+)\/posts\/(\w+)\/?$/.exec(path)
       page = match?.[1] || u.searchParams.get('id')
       id =

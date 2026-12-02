@@ -42,6 +42,9 @@ export interface RecipeTarget {
   format: string
   mode: TargetMode
   instruction: string
+  keywords?: string
+  sourceTags?: string
+  outputTags?: string
 }
 export interface Cleanup {
   mode: 'delogo' | 'crop'

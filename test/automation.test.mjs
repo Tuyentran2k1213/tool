@@ -12,7 +12,7 @@ import { mediaCapabilities } from '../backend/media-pipeline.mjs'
 import { runProgram } from '../media-worker/runtime.mjs'
 const secret = 'automation-fixture-only'.repeat(2),
   origin = 'https://studio.example.org'
-async function setup(t, overrides = {}) {
+async function setup(t, overrides = {}, facebookFetch) {
   const dir = await mkdtemp(join(tmpdir(), 'automation-')),
     state = { now: Date.now() + 12000, rows: [], out: [], ai: 0 }
   const svc = createApp({
@@ -22,6 +22,8 @@ async function setup(t, overrides = {}) {
     scheduler: false,
     clock: () => state.now,
     fetchImpl: async (url, init) => {
+      if (facebookFetch && String(url).startsWith('https://graph.facebook.com/'))
+        return facebookFetch(new URL(url), init)
       if (url.includes('openai.com')) {
         state.ai++
         const data = JSON.parse(JSON.parse(init.body).messages[1].content)
@@ -111,6 +113,126 @@ async function setup(t, overrides = {}) {
   })
   return { auto, call, request, spec, row, state, source, a, b, dir, ...svc }
 }
+test('eligible destinations keep their account binding and tags through review; unrelated candidates do not consume quota', async (t) => {
+  const { auto, spec, row, state, automation, a, b } = await setup(t)
+  const saved = await auto('/recipes', {
+    ...spec,
+    targets: [
+      { ...spec.targets[0], keywords: 'bầu cử, parliament', outputTags: '#ThếGiới' },
+      {
+        ...spec.targets[1],
+        keywords: 'Grand Theft Auto, GTA6',
+        sourceTags: '#news',
+        outputTags: '#GTA6, #game',
+      },
+    ],
+  })
+  state.rows = [
+    { ...row('noise', 100), title: 'GTA60', body: '#news' },
+    { ...row('fragment', 99), title: 'GTA6', body: 'https://example.org/#news' },
+    { ...row('no-tag', 98), title: 'GTA6', body: '#Newsroom' },
+    { ...row('gta', 96), title: 'Grand Theft Auto trailer', body: 'Trailer #NEWS' },
+    { ...row('world', 90), title: 'Bau cu', body: 'Ngày bỏ phiếu' },
+  ]
+  await auto('/run', saved)
+  await automation.tick()
+  const first = (await auto('')).runs[0]
+  assert.deepEqual(
+    first.targets.map((target) => target.accountId),
+    [b.id],
+  )
+  assert.equal(first.targets[0].body, 'Trailer #NEWS #game\n\n#GTA6')
+  await auto('/review', {
+    id: first.id,
+    decision: 'approve',
+    targets: [{ ...first.targets[0], body: 'Bản cuối #gTa6' }],
+  })
+  assert.equal((await auto('')).runs[0].targets[0].body, 'Bản cuối #gTa6\n\n#game')
+  state.now += 5 * 60000
+  await automation.tick()
+  const next = (await auto('')).runs[0]
+  assert.deepEqual(
+    next.targets.map((target) => target.accountId),
+    [a.id],
+  )
+  assert.match(next.targets[0].body, /#ThếGiới$/)
+})
+test('Facebook album video link uses scoped Graph metadata and an ephemeral file only at render; preview stays in review', async (t) => {
+  const calls = [],
+    id = '9876543',
+    cdn = 'https://video.example.fbcdn.net/clip.mp4?proof=secret-fixture'
+  const { auto, spec, a, automation, call } = await setup(
+    t,
+    {
+      acquireSource,
+      downloadPublisherMedia: async ({ url, destination, allowedHosts, expectedMime }) => {
+        assert.equal(url, cdn)
+        assert.deepEqual(allowedHosts, ['video.example.fbcdn.net'])
+        assert.equal(expectedMime, 'video/mp4')
+        await writeFile(destination, 'mock video')
+        return { mime: 'video/mp4' }
+      },
+      runMediaJob: async ({ outputPath }) => {
+        await writeFile(outputPath, 'rendered fixture video')
+        return { mime: 'video/mp4' }
+      },
+    },
+    (url, init) => {
+      assert.equal(init.headers.Authorization, 'Bearer page-fixture')
+      assert.ok(url.pathname.endsWith('/' + id))
+      const fields = url.searchParams.get('fields')
+      calls.push(fields)
+      return Response.json(
+        fields === 'id,source'
+          ? { id, source: cdn }
+          : { id, title: 'GTA6 trailer', description: 'Tin mới' },
+      )
+    },
+  )
+  const source = await auto('/sources', {
+    name: 'Page phim',
+    type: 'facebook_page',
+    locator: '123',
+    secrets: { accessToken: 'page-fixture' },
+  })
+  const saved = await auto('/recipes', {
+    ...spec,
+    sourceId: source.id,
+    approval: 'auto',
+    targets: [{ accountId: a.id, format: 'video', mode: 'manual', keywords: 'GTA6' }],
+    media: { enabled: true, rightsConfirmed: true },
+  })
+  const locator = 'https://www.facebook.com/123/videos/pcb.111/' + id
+  await auto('/preview-conversation', { ...saved, locator })
+  await automation.tick()
+  const result = await auto('')
+  assert.equal(result.runs[0]?.status, 'review', JSON.stringify(result.polls))
+  assert.ok(result.runs[0].mediaUrl.startsWith('local:'))
+  assert.equal(result.runs[0].sourceUrl, 'https://www.facebook.com/watch/?v=' + id)
+  assert.equal(calls.length, 2)
+  assert.ok(!JSON.stringify(result).includes('secret-fixture'))
+  assert.equal((await call('/api/state')).posts.length, 0)
+})
+test('Page post and video permalinks share the same video deduplication key in one recipe', async (t) => {
+  const { auto, spec, state, row, automation } = await setup(t)
+  const source = await auto('/sources', {
+    name: 'Page',
+    type: 'facebook_page',
+    locator: '123',
+    secrets: { accessToken: 'fixture' },
+  })
+  const recipe = await auto('/recipes', { ...spec, sourceId: source.id, itemsPerRun: 3 })
+  state.rows = [
+    { ...row('123_456', 2), facebookVideoId: '678' },
+    { ...row('678', 1), facebookVideoId: '678' },
+  ]
+  await auto('/run', recipe)
+  await automation.tick()
+  assert.equal((await auto('')).runs.length, 1)
+  state.now += 5 * 60000
+  await automation.tick()
+  assert.equal((await auto('')).runs.length, 1)
+})
 for (const [approval, rank] of [
   ['auto', 'hot'],
   ['review', 'latest'],

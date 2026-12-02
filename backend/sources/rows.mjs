@@ -1,4 +1,5 @@
 import { LIMIT } from '../policy.mjs'
+import { facebookId } from './facebook-video.mjs'
 const CUE_TEXT_LIMIT = 1600
 const TEXT_LIMIT = 30_000
 const ID_LIMIT = 512
@@ -54,6 +55,7 @@ export function normalizeRows(rows, { limit, order }, keepRank = false) {
       url,
       publishedAt: Number.isFinite(stamp) ? new Date(stamp).toISOString() : null,
     }
+    if (facebookId(r.facebookVideoId)) row.facebookVideoId = r.facebookVideoId
     if (keepRank) row.providerRank = out.length + 1
     if (hasScore(r.score)) row.score = Number(r.score)
     for (const k of ['mediaUrl', 'stemUrl', 'imageUrl']) if (displayUrl(r[k])) row[k] = displayUrl(r[k])

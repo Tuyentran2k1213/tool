@@ -1,7 +1,8 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
+import { facebookExtension } from './extension/package.mjs'
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), facebookExtension()],
   server: {
     host: '127.0.0.1',
     port: 5173,

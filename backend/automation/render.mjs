@@ -18,10 +18,22 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
       if (!f) fail(404, 'Tệp gốc của bài đã bị xóa.')
       return f
     }
-    if (!url || !['publisher_rss', 'publisher_json', 'douyin_feed'].includes(source.type))
-      fail(400, 'Bài thiếu tệp gốc được cấp phép. Gắn tệp với ID bài hoặc dùng feed của chủ kênh.')
-    const filename = join(dir, name),
+    let allowedHosts
+    if (
+      name === 'original' &&
+      ['facebook_page', 'facebook_link'].includes(source.type) &&
+      item.facebookVideoId
+    ) {
+      const remote = await ctx.facebookVideo(item.facebookVideoId)
+      url = remote.url
+      allowedHosts = remote.allowedHosts
+      expectedMime = 'video/mp4'
+    } else {
+      if (!url || !['publisher_rss', 'publisher_json', 'douyin_feed'].includes(source.type))
+        fail(400, 'Bài thiếu tệp gốc được cấp phép. Gắn tệp với ID bài hoặc dùng feed của chủ kênh.')
       allowedHosts = [new URL(source.locator).hostname, ...(source.settings.allowedMediaHosts || [])]
+    }
+    const filename = join(dir, name)
     const downloaded = await deps.downloadPublisherMedia({
       url,
       destination: filename,

@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Kênh Studio · Nhập video Facebook",
+  "version": "1.0.0",
+  "description": "Mở video đang xem trong quy trình của Kênh Studio.",
+  "permissions": ["activeTab"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": { "default_title": "Mở video Facebook trong Kênh Studio" }
+}

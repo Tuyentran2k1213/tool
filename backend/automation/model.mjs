@@ -1,6 +1,7 @@
 import { fail, str } from '../storage.mjs'
 import { commentLimit } from '../sources/thread-script.mjs'
 import { TIME, LIMIT } from '../policy.mjs'
+import { topicSettings } from './topics.mjs'
 export const POLICY = Object.freeze({
   minInterval: 5,
   defaultInterval: 15,
@@ -74,6 +75,7 @@ export function cleanRecipe(b, channels, wid) {
       accountId: a.id,
       format: t.format,
       mode,
+      ...topicSettings(t),
       instruction: str(t.instruction, 'giọng biên tập', POLICY.instruction),
     }
   })

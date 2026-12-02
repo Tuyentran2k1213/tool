@@ -83,6 +83,9 @@ function send() {
     <div v-if="run.mediaUrl" class="stack">
       <h3>{{ m.reviewMedia }}</h3>
       <MediaPreview :value="run.mediaUrl" />
+      <a v-if="run.mediaUrl.startsWith('local:')" :href="download(run.mediaUrl)" download>{{
+        m.downloadResult
+      }}</a>
     </div>
     <a
       v-if="download(run.subtitleUrl)"

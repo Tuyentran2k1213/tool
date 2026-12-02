@@ -2,6 +2,27 @@
 
 Mở **Tự động hóa** bằng tài khoản chủ nhóm hoặc quản trị viên. Quy trình chạy tại server ngay cả khi bạn đóng trình duyệt. Biên tập viên có thể duyệt, sửa nội dung từng đích và chọn giờ đăng. Mỗi workspace có bộ nguồn, quyền đọc, model, hạn mức và hàng đợi riêng.
 
+## Chọn chủ đề cho từng đích
+
+Ở mỗi đích trong quy trình, mở **Chủ đề và hashtag của đích này**. Từ khóa khớp ít nhất một cụm trong tiêu đề hoặc nội dung gốc, không phân biệt chữ hoa và dấu tiếng Việt. Hashtag đầu vào phải có đủ và khớp nguyên thẻ. Hashtag đầu ra được bổ sung sau khi áp phong cách và kiểm tra lại lúc duyệt.
+
+| Đích | Từ khóa nguồn | Hashtag nguồn | Hashtag đầu ra |
+| --- | --- | --- | --- |
+| GTA | GTA, GTA6, Grand Theft Auto | Để trống | #GTA |
+| Tổng hợp | Để trống | Để trống | Để trống |
+| Chính trị và sự kiện | bầu cử, quốc hội, election, parliament | #WorldNews nếu nguồn thường dùng thẻ này | #ThờiSự |
+
+Quy trình áp dụng các điều kiện trước khi gọi AI, dựng tệp và xếp bài. Danh sách từ khóa cần phản ánh ngôn ngữ của nguồn. Mỗi quy trình dùng chung thứ tự và hạn mức số bài. Tạo quy trình riêng nếu từng Page cần hạn mức hoặc xếp hạng riêng. Lặp lại cấu hình nếu có nhiều quy trình gửi đến cùng Page.
+
+## Nhập video Facebook khi đang xem
+
+1. Trong **Nguồn nội dung**, thêm **Facebook · Page** với Page ID và token đọc do người quản lý Page cấp. Tạo quy trình dùng nguồn đó, chọn **Biên tập tệp nguồn**, xác nhận quyền sử dụng và chọn đích video.
+2. Trong **Hướng dẫn bắt đầu → Lấy video Facebook đang xem**, tải ZIP, giải nén, mở `chrome://extensions`, bật chế độ nhà phát triển và nạp thư mục chứa `manifest.json`.
+3. Mở liên kết đầy đủ của Reel, video hoặc bài Page có một video. Bấm biểu tượng Kênh Studio, kiểm tra workspace và quy trình, chọn **Lấy video để duyệt**. Hoặc mở quy trình và dán link ở **Dựng thử để duyệt**.
+4. Trong **Kết quả chạy**, mở bản dựng để xem, tải MP4 hoặc duyệt theo lịch. Lệnh từ tiện ích luôn tạo bản chờ duyệt. Theo dõi Page hằng ngày dùng chính quy trình đó với chế độ duyệt hoặc tự đăng đã chọn.
+
+Máy chủ lấy tệp qua trường `source` trên Graph Video khi Meta cấp quyền. API có thể không cung cấp tệp cho video riêng tư, nhạc bị giới hạn hoặc bài có nhiều video. Khi đó dùng tệp gốc từ chủ sở hữu và gắn đúng ID hoặc URL bài nguồn. Tiện ích chỉ chuyển đường dẫn bài đang xem. [Tài liệu Graph Video](https://developers.facebook.com/docs/graph-api/reference/video/)
+
 ## Từ nguồn đến hàng chờ từng tài khoản
 
 1. Trong **Phong cách**, tạo hai mẫu `Tin nhanh · {body}` và `{body} Bạn sẽ tham gia chứ?`. Gán lần lượt cho kênh X “Bản tin Game” và nhóm “Cộng đồng Game” trong **Tài khoản kênh**. Mở **Kho bài viết → Hàng chờ theo tài khoản**, lưu khung giờ 09:00 cho X và 19:30 cho nhóm vào các ngày cần đăng. [Xem ảnh lịch tuần](../frontend/public/guide/account-hours.png)

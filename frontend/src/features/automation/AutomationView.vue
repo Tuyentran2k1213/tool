@@ -23,7 +23,14 @@ import {
   type Provider,
   type AutomationState,
 } from './model'
-const props = defineProps<{ state: State; session: Session; watchPage?: boolean; initialTab?: Tab }>()
+const props = defineProps<{
+  state: State
+  session: Session
+  watchPage?: boolean
+  initialTab?: Tab
+  incomingVideo?: string
+}>()
+const emit = defineEmits<{ consumeVideo: [] }>()
 type Tab = 'recipes' | 'sources' | 'providers' | 'runs'
 type Modal =
   | { kind: 'source'; source?: Source }
@@ -51,11 +58,33 @@ async function saved(message: string = t.saveOk) {
   await cache.invalidateQueries({ queryKey: scope.value })
 }
 const locator = ref('')
+const incomingRecipe = ref('')
+const facebookRecipes = computed(() => data.value.recipes.filter(isFacebookVideo))
+const selectedIncoming = computed(
+  () =>
+    facebookRecipes.value.find((r) => r.id === incomingRecipe.value) ||
+    (facebookRecipes.value.length === 1 ? facebookRecipes.value[0] : undefined),
+)
+function submitIncoming() {
+  if (!selectedIncoming.value || !props.incomingVideo) return
+  locator.value = props.incomingVideo
+  preview.mutate(selectedIncoming.value.id)
+}
+function isFacebookVideo(recipe: Recipe) {
+  return (
+    recipe.media.enabled &&
+    recipe.media.template !== 'thread_comments' &&
+    data.value.sources.some(
+      (s) => s.id === recipe.sourceId && ['facebook_page', 'facebook_link'].includes(s.type),
+    )
+  )
+}
 const preview = useMutation({
   mutationFn: (id: string) =>
     request('automation/preview-conversation', { id, locator: locator.value.trim() }),
   onSuccess: () => {
     tab.value = 'runs'
+    if (props.incomingVideo && locator.value === props.incomingVideo) emit('consumeVideo')
     return saved(m.queued)
   },
 })
@@ -63,8 +92,8 @@ function linkPreview(sourceId: string) {
   const type = data.value.sources.find((s) => s.id === sourceId)?.type || ''
   return type !== 'threads_selection' && /^(facebook|x|reddit|youtube|tiktok|threads)_/.test(type)
 }
-function tryVideo(recipe: Recipe) {
-  locator.value = ''
+function tryVideo(recipe: Recipe, url = '') {
+  locator.value = url
   preview.reset()
   modal.value = { kind: 'preview', recipe }
 }
@@ -148,6 +177,24 @@ const usesSlots = (id: string) =>
       </button>
     </div>
   </div>
+  <section v-if="incomingVideo && query.data.value" class="panel stack">
+    <h2>{{ m.importFacebook }}</h2>
+    <p>{{ incomingVideo }}</p>
+    <template v-if="admin && facebookRecipes.length">
+      <label v-if="facebookRecipes.length > 1"
+        >{{ m.chooseFacebookRecipe }}
+        <select v-model="incomingRecipe">
+          <option value="">{{ m.chooseFacebookRecipe }}</option>
+          <option v-for="r in facebookRecipes" :key="r.id" :value="r.id">{{ r.name }}</option>
+        </select>
+      </label>
+      <UiButton :disabled="!selectedIncoming || preview.isPending.value" @click="submitIncoming">
+        {{ m.importReview }}<template v-if="selectedIncoming"> · {{ selectedIncoming.name }}</template>
+      </UiButton>
+      <p v-if="preview.error.value" role="alert">{{ preview.error.value.message }}</p>
+    </template>
+    <p v-else>{{ admin ? m.setupFacebook : m.adminFacebook }}</p>
+  </section>
   <p v-if="notice" class="notice" role="status">{{ notice }}</p>
   <p v-if="query.isPending.value" role="status">{{ t.loading }}</p>
   <p v-else-if="query.error.value" role="alert" class="form-error">{{ query.error.value.message }}</p>
@@ -233,9 +280,10 @@ const usesSlots = (id: string) =>
         }}</span
         ><template v-if="admin"
           ><UiButton @click="modal = { kind: 'recipe', recipe: r }">{{ t.edit }}</UiButton
-          ><UiButton v-if="r.media.template === 'thread_comments'" @click="tryVideo(r)">{{
-            m.tryVideo
-          }}</UiButton
+          ><UiButton
+            v-if="r.media.template === 'thread_comments' || isFacebookVideo(r)"
+            @click="tryVideo(r)"
+            >{{ m.tryVideo }}</UiButton
           ><UiButton v-if="r.frequency !== 'watch'" @click="execute(r)">{{ m.run }}</UiButton></template
         ></UiItem
       >

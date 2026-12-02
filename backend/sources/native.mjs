@@ -2,6 +2,7 @@ import { bearer, requireSecret, nativeApi } from './provider-read.mjs'
 import { sourceError } from './network.mjs'
 import { googleHeaders, redditSource, tiktokLink } from './conversations.mjs'
 import { parsePostLink } from './conversation-links.mjs'
+import { facebookReader } from './facebook-video.mjs'
 import { normalizeRows } from './rows.mjs'
 import { TIME } from '../policy.mjs'
 const MAX_EPOCH_SECONDS = 1e12
@@ -141,17 +142,32 @@ async function lookupPermalink(read, endpoint, params, platform, id) {
   )
 }
 async function facebook({ type, locator, settings: s }, secrets, fetchImpl) {
-  const read = nativeApi(
-    fetchImpl,
-    'https://graph.facebook.com/' + s.apiVersion + '/',
-    bearer(requireSecret(secrets.accessToken)),
-  )
+  const read = facebookReader(s, secrets, fetchImpl)
   const metrics =
     s.order === 'hot' ? ',reactions.limit(0).summary(true),comments.limit(0).summary(true),shares' : ''
-  const fields = 'id,message,story,created_time,permalink_url,full_picture' + metrics
+  const fields =
+    'id,message,story,created_time,permalink_url,full_picture,attachments{media_type,target}' + metrics
   let found
   if (type === 'facebook_link') {
-    const { id, page } = parsePostLink(locator, 'facebook')
+    const link = parsePostLink(locator, 'facebook'),
+      { id, page } = link
+    if (link.video) {
+      const video = await read(id, { fields: 'id,title,description,created_time,permalink_url' })
+      if (video.id !== id) sourceError('Meta chưa cấp quyền đọc video này cho nguồn.')
+      return normalizeRows(
+        [
+          {
+            externalId: id,
+            facebookVideoId: id,
+            title: video.title || video.description || 'Video Facebook',
+            body: video.description,
+            url: link.url,
+            publishedAt: video.created_time,
+          },
+        ],
+        s,
+      )
+    }
     if (/^\d+$/.test(page) && /^\d+$/.test(id))
       found = { data: [await read(page + '_' + id, { fields })] }
     else found = await lookupPermalink(read, 'me/published_posts', { fields }, 'facebook', id)
@@ -168,6 +184,10 @@ async function facebook({ type, locator, settings: s }, secrets, fetchImpl) {
       url: p.permalink_url,
       publishedAt: p.created_time,
       imageUrl: p.full_picture,
+      facebookVideoId:
+        p.attachments?.data?.length === 1 && p.attachments.data[0].media_type === 'video'
+          ? p.attachments.data[0].target?.id
+          : undefined,
       score: metrics
         ? scoreOf([
             p.reactions?.summary?.total_count,

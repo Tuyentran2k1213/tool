@@ -2,6 +2,22 @@ export const sourceQueueGuide = {
   title: 'Từ nguồn đến hàng chờ từng tài khoản',
   intro:
     'Thiết lập một lần để Studio tự tìm bài, chuẩn bị từng phiên bản và xếp vào lịch. Ảnh bên dưới chụp từ một không gian minh họa dùng hai tài khoản.',
+  facebookTitle: 'Lấy video Facebook đang xem',
+  extension: 'Tải tiện ích Chrome (.zip)',
+  facebookSteps: [
+    'Trong Tự động hóa → Nguồn, thêm Facebook · Page với Page ID và token đọc của Page, rồi lưu. Tạo quy trình dùng nguồn đó, bật Biên tập tệp nguồn, xác nhận quyền sử dụng và chọn đích video hoặc Reel.',
+    'Tải và giải nén tiện ích. Mở chrome://extensions, bật Chế độ dành cho nhà phát triển, chọn Tải tiện ích đã giải nén rồi chọn thư mục chứa manifest.json. Ghim Kênh Studio lên thanh công cụ.',
+    'Mở trang riêng của video, Reel hoặc bài Facebook, bấm biểu tượng Kênh Studio. Kiểm tra workspace, chọn quy trình rồi bấm Lấy video để duyệt. Xem Kết quả chạy để phát thử và duyệt. Bạn cũng có thể mở Dựng thử để duyệt trong quy trình và dán link trực tiếp.',
+    'Tiện ích chỉ chuyển liên kết bài. Studio lấy MP4 khi Meta cấp tệp cho token nguồn. Với bài có nhiều tệp, hoặc video riêng tư chỉ xem được bằng phiên cá nhân, hãy dùng tệp gốc từ chủ bài và điền ID hoặc link nguồn ở Biên tập tệp nguồn.',
+  ],
+  topicTitle: 'Chia cùng một nguồn cho nhiều Page',
+  topicExamples: [
+    'Trong Tự động hóa → Quy trình, ở từng đích mở Chủ đề và hashtag của đích này. Studio kiểm tra tiêu đề và nội dung nguồn trước khi dựng video hoặc gọi AI.',
+    'Page GTA: nhập GTA, GTA6, Grand Theft Auto ở Từ khóa chủ đề. Để trống Hashtag phải có ở bài nguồn để nhận cả tin GTA không gắn thẻ. Nhập #GTA ở Hashtag thêm vào bài đăng.',
+    'Page tổng hợp: để trống hai ô lọc và chọn Mới nhất. Số bài mỗi lượt và cách xếp hạng dùng chung trong một quy trình. Muốn mỗi Page có hạn mức lấy bài riêng hoặc xếp theo độ nóng riêng thì tạo mỗi Page một quy trình.',
+    'Page chính trị và sự kiện: thử bầu cử, quốc hội, election, parliament, hội nghị thượng đỉnh. Khớp theo cụm từ, nên thêm cách viết của nguồn và bật duyệt trước nếu một từ có nhiều nghĩa. Nếu yêu cầu #WorldNews ở bài gốc, tin thiếu thẻ sẽ bị bỏ qua cho riêng đích đó.',
+    'Quy tắc có hiệu lực trong quy trình đang sửa. Nếu nhiều quy trình đưa bài tới cùng Page, đặt bộ lọc ở từng quy trình. Bài đã chuyển sang lịch giữ nội dung đã duyệt.',
+  ],
   steps: [
     {
       title: 'Chọn tài khoản, văn phong và giờ đăng',

@@ -1,4 +1,5 @@
 import { str, tx, fail } from '../storage.mjs'
+import { foldTopic as fold, matchesKeywords } from './topics.mjs'
 import { LIMIT, TIME } from '../policy.mjs'
 import { dayKey, integer, POLICY } from './model.mjs'
 
@@ -10,17 +11,8 @@ const DAYS = 7,
   MAX_BATCH = 30,
   POOL = 200,
   MAX_RULES = 32
-const fold = (v) =>
-  String(v || '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/đ/g, 'd')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
 function matches(rule, row) {
-  const text = ' ' + fold(row.title + ' ' + (row.body || '')) + ' '
-  return !rule.keywords.length || rule.keywords.some((k) => text.includes(' ' + fold(k) + ' '))
+  return matchesKeywords(rule.keywords, row)
 }
 function values(raw, max, length, label) {
   if (!Array.isArray(raw) || raw.length > max) fail(400, 'Kiểm tra danh sách ' + label + '.')

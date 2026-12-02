@@ -1,4 +1,20 @@
 export const automationText = {
+  downloadResult: 'Tải tệp đã dựng',
+  importFacebook: 'Video gửi từ Facebook',
+  chooseFacebookRecipe: 'Chọn quy trình Facebook',
+  importReview: 'Lấy video để duyệt',
+  setupFacebook:
+    'Thêm nguồn Facebook Page có token đọc, rồi tạo quy trình dùng nguồn đó với mẫu Biên tập tệp nguồn. Sau khi lưu, quay lại đây để lấy video.',
+  adminFacebook: 'Cần quản trị viên của workspace để lấy video qua nguồn đã kết nối.',
+  targetTopic: 'Chủ đề và hashtag của đích này',
+  keywords: 'Từ khóa chủ đề',
+  keywordsHint:
+    'Khớp ít nhất một từ hoặc cụm trong tiêu đề hay nội dung gốc. Ví dụ: GTA, GTA6, Grand Theft Auto. Để trống để nhận mọi chủ đề.',
+  sourceTags: 'Hashtag phải có ở bài nguồn',
+  sourceTagsHint: 'Bài phải có đủ các hashtag đã nhập. Phân cách từng mục bằng dấu phẩy.',
+  outputTags: 'Hashtag thêm vào bài đăng',
+  outputTagsHint:
+    'Ví dụ: #GTA, #Gaming. Studio bổ sung các thẻ còn thiếu sau khi áp style và khi duyệt.',
   timing: 'Cách chọn giờ đăng',
   openQueue: 'Mở Kho bài viết ở thẻ mới',
   accountSlots: 'Khung giờ riêng của từng tài khoản',

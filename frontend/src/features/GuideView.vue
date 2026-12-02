@@ -107,6 +107,19 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
     <section class="panel stack source-guide">
       <h2>{{ q.title }}</h2>
       <p>{{ q.intro }}</p>
+      <details>
+        <summary>{{ q.facebookTitle }}</summary>
+        <ol>
+          <li v-for="step in q.facebookSteps" :key="step">{{ step }}</li>
+        </ol>
+        <a class="btn" href="/studio-facebook.zip" download>{{ q.extension }}</a>
+      </details>
+      <details>
+        <summary>{{ q.topicTitle }}</summary>
+        <ul>
+          <li v-for="example in q.topicExamples" :key="example">{{ example }}</li>
+        </ul>
+      </details>
       <details v-for="(step, i) in q.steps" :key="step.image" :open="i === 0">
         <summary>{{ i + 1 }} · {{ step.title }}</summary>
         <div class="stack">

@@ -6,9 +6,11 @@ import {
   linkPlatforms,
 } from '../sources/conversation-links.mjs'
 import { readSocialReplies } from '../sources/conversations.mjs'
+import { facebookReader, videoDownload } from '../sources/facebook-video.mjs'
 import { readThreadReplies } from '../sources/native.mjs'
 import { createPlanner } from './planner.mjs'
 import { createWatch } from './watch.mjs'
+import { acceptsTopic, withOutputTags } from './topics.mjs'
 import { acquireSource, downloadPublisherMedia } from '../sources/index.mjs'
 import { mediaCapabilities, runCommentReel, runMediaJob, transcribeMedia } from '../media-pipeline.mjs'
 import { createRepository } from './repository.mjs'
@@ -211,14 +213,21 @@ export function createAutomation({
       'SELECT 1 FROM auto_seen WHERE recipeId=? AND sourceKey=? AND externalId=?',
     )
     const rule = planner.rule(r.wid, r.id)
+    const { targets } = repo.describeRecipe(r)
     const fresh = picked.filter(
       (row) =>
-        (!rule?.active || planner.matches(rule, row)) && !isSeen.get(r.id, sourceKey, row.externalId),
+        (!rule?.active || planner.matches(rule, row)) &&
+        !isSeen.get(r.id, sourceKey, row.externalId) &&
+        targets.some((target) => acceptsTopic(target, row)),
     )
     const mark = db.prepare('INSERT OR IGNORE INTO auto_seen VALUES(?,?,?,?)')
     let count = 0
     for (const row of fresh) {
       if (count >= limit) break
+      if (['facebook_page', 'facebook_link'].includes(s.type) && row.facebookVideoId) {
+        const videoKey = 'facebook-video:' + row.facebookVideoId
+        if (!mark.run(r.id, sourceKey, videoKey, clock()).changes) continue
+      }
       mark.run(r.id, sourceKey, row.externalId, clock())
       const itemId = id()
       const result = db
@@ -306,7 +315,15 @@ export function createAutomation({
           preview ? 1 : spec.itemsPerRun,
           Boolean(preview),
         )
-        const detail = 'Đọc ' + rows.length + ' mục, chọn ' + count + ' bài mới.',
+        const detail =
+            'Đọc ' +
+            rows.length +
+            ' mục, chọn ' +
+            count +
+            ' bài mới.' +
+            (!count && picked.length
+              ? ' Kiểm tra bộ lọc chủ đề, hashtag và bài đã nhận của quy trình.'
+              : ''),
           status = count ? 'completed' : 'empty'
         db.prepare('UPDATE auto_polls SET status=?,detail=?,finishedAt=?,claim=NULL WHERE id=?').run(
           status,
@@ -335,12 +352,18 @@ export function createAutomation({
       fail(409, changed)
     const spec = repo.describeRecipe(r),
       bindings = JSON.parse(j.bindings)
-    const accounts = spec.targets.map((t, i) => {
+    const item = JSON.parse(j.src)
+    const targets = [],
+      accounts = []
+    spec.targets.forEach((t, i) => {
+      if (!acceptsTopic(t, item)) return
       const a = channels.get(j.wid, t.accountId)
       if (!a || bindings[i] !== a.bindingKey) fail(409, 'Danh tính tài khoản đích đã thay đổi.')
-      return a
+      targets.push(t)
+      accounts.push(a)
     })
-    return { spec, source: repo.describe(s), accounts }
+    if (!targets.length) fail(409, 'Bài nguồn không khớp bộ lọc của đích nào.')
+    return { spec: { ...spec, targets }, source: repo.describe(s), accounts }
   }
   function schedule(j, spec, edits = {}) {
     const existing = JSON.parse(j.targets),
@@ -351,10 +374,13 @@ export function createAutomation({
       for (const edit of edits.targets)
         changes.set(keyOf(edit), str(edit.body, 'bản duyệt', LIMIT.bodyLength, true))
     }
-    const targets = existing.map((t) => ({
-      ...t,
-      body: edits.targets ? changes.get(keyOf(t)) || fail(400, 'Đích duyệt không khớp.') : t.body,
-    }))
+    const policies = new Map(spec.targets.map((t) => [keyOf(t), t]))
+    const targets = existing.map((t) => {
+      const policy = policies.get(keyOf(t))
+      if (!policy) fail(409, changed)
+      const body = edits.targets ? changes.get(keyOf(t)) || fail(400, 'Đích duyệt không khớp.') : t.body
+      return { ...t, body: str(withOutputTags(body, policy), 'nội dung', LIMIT.bodyLength, true) }
+    })
     const title = str(edits.title ?? j.title, 'tiêu đề', LIMIT.titleLength, true)
     const byAccount = spec.timing === 'account_slots'
     if (byAccount && edits.scheduledAt) fail(400, 'Luồng này dùng khung giờ riêng của từng tài khoản.')
@@ -400,6 +426,13 @@ export function createAutomation({
               ? deps.readThreadReplies(id, secrets.accessToken, fetchImpl, signal)
               : deps.readSocialReplies(source, id, secrets, fetchImpl, signal, spec.media.commentOrder)
           },
+          facebookVideo: (id) => {
+            const saved = repo.source(j.wid, source.id)
+            const read = facebookReader(source.settings, repo.secrets(saved), (url, options) =>
+              fetchImpl(url, { ...options, signal: AbortSignal.any([signal, options.signal]) }),
+            )
+            return videoDownload(read, id)
+          },
           stage: (mid) =>
             db.prepare('INSERT INTO auto_staged VALUES(?,?,?,?)').run(mid, j.wid, j.id, j.claim),
         }
@@ -433,7 +466,7 @@ export function createAutomation({
           format: t.format,
           mode: t.mode,
           body: str(
-            channels.renderStyle(j.wid, accounts[i], draft.bodies[i], draft.title),
+            withOutputTags(channels.renderStyle(j.wid, accounts[i], draft.bodies[i], draft.title), t),
             'nội dung',
             LIMIT.bodyLength,
             true,
@@ -510,8 +543,11 @@ export function createAutomation({
         const r = repo.recipe(wid, b.id),
           spec = repo.describeRecipe(r),
           s = repo.source(wid, r.sourceId)
-        if (!spec.media.enabled || spec.media.template !== 'thread_comments')
-          fail(400, 'Chọn quy trình dựng video hội thoại.')
+        if (
+          !spec.media.enabled ||
+          (spec.media.template !== 'thread_comments' && platformOf(s.type) !== 'facebook')
+        )
+          fail(400, 'Chọn quy trình dựng video hội thoại hoặc video Facebook.')
         const pid = platformOf(s.type)
         if (b.locator && (isImport(s.type) || !Object.hasOwn(linkPlatforms, pid)))
           fail(400, 'Nguồn này chỉ hỗ trợ dựng thử bài đã thiết lập.')
