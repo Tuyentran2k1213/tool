@@ -3,6 +3,7 @@ import { computed, ref, nextTick } from 'vue'
 import { deviceGuide as d } from '../i18n/deviceGuide'
 import { getFormats } from './automation/model'
 import { guide as g } from '../i18n/guide'
+import { threadReelGuide as reel } from '../i18n/threadReelGuide'
 import { sourceQueueGuide as q } from '../i18n/sourceQueueGuide'
 import { t } from '../i18n/vi'
 import { automationText as m } from '../i18n/automation'
@@ -78,6 +79,54 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
     </div>
   </dialog>
   <div class="stack guide">
+    <section class="panel stack reel-guide" aria-labelledby="thread-reel-heading">
+      <h2 id="thread-reel-heading">{{ reel.title }}</h2>
+      <p>{{ reel.intro }}</p>
+      <details>
+        <summary>{{ reel.sample }}</summary>
+        <p>{{ reel.sampleHint }}</p>
+        <video
+          controls
+          playsinline
+          preload="none"
+          poster="/guide/threads-reel-poster.png"
+          :aria-label="reel.sample"
+        >
+          <source src="/guide/threads-reel-demo.mp4" type="video/mp4" />
+          <track kind="captions" srclang="vi" label="Tiếng Việt" src="/guide/threads-reel-demo.vtt" />
+        </video>
+        <a href="/guide/threads-reel-demo.mp4" download>{{ reel.saveSample }}</a>
+      </details>
+      <ol class="stack">
+        <li v-for="step in reel.steps" :key="step.title">
+          <strong>{{ step.title }}</strong>
+          <p>{{ step.body }}</p>
+          <p v-if="'extra' in step">{{ step.extra }}</p>
+          <a v-if="'background' in step" href="/guide/threads-background.mp4" download>{{
+            reel.saveBackground
+          }}</a>
+          <details v-if="'example' in step" open>
+            <summary>{{ reel.example }}</summary>
+            <p>{{ reel.topic }}</p>
+            <pre>{{ reel.comments }}</pre>
+            <p>{{ reel.note }}</p>
+            <GuidePhoto :picture="reel.photo" @preview="showImage" />
+          </details>
+        </li>
+      </ol>
+      <details>
+        <summary>{{ reel.next }}</summary>
+        <p>{{ reel.repeat }}</p>
+        <p>{{ reel.api }}</p>
+      </details>
+      <p v-if="!admin" class="notice">{{ reel.roles }}</p>
+      <div class="actions">
+        <UiButton @click="emit('go', 'accounts')">{{ reel.accounts }}</UiButton>
+        <UiButton @click="emit('go', 'automation', 'sources')">{{ reel.sources }}</UiButton>
+        <UiButton @click="emit('go', 'automation', 'recipes')">{{ reel.recipes }}</UiButton>
+        <UiButton @click="emit('go', 'automation', 'runs')">{{ reel.runs }}</UiButton>
+      </div>
+    </section>
     <section class="panel stack">
       <h2>{{ d.title }}</h2>
       <p>{{ d.intro }}</p>
@@ -217,6 +266,18 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
   justify-self: start;
   align-self: start;
 }
+.reel-guide video {
+  display: block;
+  width: min(100%, 18rem);
+  aspect-ratio: 9 / 16;
+  margin-block: 0.6rem;
+  background: #141a17;
+}
+.reel-guide pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reel-guide summary,
 .source-guide summary {
   cursor: pointer;
   font-weight: 600;

@@ -1,7 +1,7 @@
 import { vi } from './i18n/vi.mjs'
 import { LIMIT } from './policy.mjs'
 import Fastify from 'fastify'
-import { mkdirSync, createReadStream, existsSync, statSync } from 'node:fs'
+import { mkdirSync, createReadStream, statSync } from 'node:fs'
 import { resolve, join, extname, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openStore, fail } from './storage.mjs'
@@ -30,6 +30,8 @@ const MIME = {
   '.zip': 'application/zip',
   '.woff2': 'font/woff2',
   '.png': 'image/png',
+  '.mp4': 'video/mp4',
+  '.vtt': 'text/vtt',
   '.ico': 'image/x-icon',
 }
 const authPaths = new Set(['/api/login', '/api/register', '/api/bootstrap', '/api/device-agent/claim'])
@@ -304,14 +306,12 @@ export function createApp({
     const requested = req.params['*'] || 'index.html'
     if (requested === 'health') return { ok: true }
     const file = resolve(frontend, requested)
-    if (
-      !file.startsWith(resolve(frontend) + sep) ||
-      !existsSync(file) ||
-      !statSync(file).isFile() ||
-      !MIME[extname(file)]
-    )
-      fail(404, vi.frontendBuildMissing)
-    return reply.type(MIME[extname(file)]).send(createReadStream(file))
+    const mime = MIME[extname(file)]
+    if (!mime || !file.startsWith(resolve(frontend) + sep)) fail(404, vi.frontendBuildMissing)
+    const info = statSync(file, { throwIfNoEntry: false })
+    if (!info?.isFile()) fail(404, vi.frontendBuildMissing)
+    if (mime === 'video/mp4') return sendAsset({ filename: file, mime, size: info.size }, req, reply)
+    return reply.type(mime).send(createReadStream(file))
   })
   const active = new Set()
   const tick = () => {

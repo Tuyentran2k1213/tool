@@ -22,7 +22,7 @@ export const guide = {
   render:
     'Tạo quy trình, chọn nguồn, bật Dựng media → Đọc bài và bình luận. Tải một video nền. Chọn thẻ trắng, thẻ viền cam có nhãn dán, hoặc phụ đề trên nền mờ. Thẻ viền cam có sẵn hình mèo và nhận ảnh PNG riêng của bạn. Chọn tối đa 10 hoặc 20 bình luận và thứ tự đọc.',
   voice:
-    'Chọn Đổi giọng theo từng bình luận để Hải Đăng đọc chủ đề và mỗi bình luận dùng một giọng VieNeu riêng trên máy chủ. Nội dung nước ngoài giữ nguyên ngôn ngữ. Nghe thử tên riêng trước khi duyệt. Chọn Dùng nội dung nguồn để dựng video mà không cần khóa AI viết bài.',
+    'Với Đổi giọng theo từng bình luận, Hải Đăng đọc chủ đề rồi các giọng VieNeu có sẵn luân phiên đọc bình luận. Tắt Dùng AI ngôn ngữ cho quy trình để giữ nguyên lời nguồn. Chuẩn bị nội dung tiếng Việt nếu bạn muốn lời đọc tiếng Việt và nghe lại tên riêng trước khi duyệt.',
   targets:
     'Thêm từng tài khoản đích. Chọn Shorts, Reel hoặc Video cùng cách gửi cho từng tài khoản. YouTube Shorts cần video tối đa 3 phút. Nếu lời đọc quá dài, giảm số bình luận hoặc chuyển sang Video.',
   reviewTitle: '4. Nghe thử, duyệt và lên lịch',
