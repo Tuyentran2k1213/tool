@@ -18,21 +18,20 @@ export const parseReplies = (input) =>
       }
     })
 
-export function selectComments(topic, replies, count, order) {
+export function selectComments(topic, replies, count, order, minLikes) {
   if (!topic?.trim()) sourceError('Bài này thiếu nội dung chữ để đọc chủ đề.')
   const rows = replies.filter((r) => typeof r.text === 'string' && r.text.trim())
   if (order === 'reactions') {
-    if (!rows.some((r) => Number.isSafeInteger(r.score)))
-      sourceError(
-        'Thiếu số tương tác. Chọn thứ tự nguồn hoặc nhập nguyên văn kèm số liệu thực tế.',
-      )
+    if (minLikes === undefined && !rows.some((r) => Number.isSafeInteger(r.score)))
+      sourceError('Thiếu số tương tác. Chọn thứ tự nguồn hoặc nhập nguyên văn kèm số liệu thực tế.')
     rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
   }
   const unique = new Set(),
     ids = new Set(),
     selected = []
   for (const row of rows) {
-    if (order === 'reactions' && !Number.isSafeInteger(row.score)) continue
+    if (order === 'reactions' && (!Number.isSafeInteger(row.score) || row.score < (minLikes ?? 0)))
+      continue
     const key = row.text.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('vi')
     if (unique.has(key) || (row.id && ids.has(row.id))) continue
     unique.add(key)
@@ -40,7 +39,8 @@ export function selectComments(topic, replies, count, order) {
     selected.push({ ...row, text: row.text.trim() })
     if (selected.length >= count) break
   }
-  if (!selected.length) sourceError('Chưa có bình luận chữ phù hợp để dựng video.')
+  if (!selected.length && minLikes === undefined)
+    sourceError('Chưa có bình luận chữ phù hợp để dựng video.')
   return selected
 }
 export function commentBlocks(topic, replies, count, order) {

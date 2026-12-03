@@ -4,6 +4,8 @@ import { providerCatalog, validateSource } from '../sources/index.mjs'
 import { cleanRecipe, nextCheck, POLICY } from './model.mjs'
 import { canReadComments, isPinned } from '../sources/conversation-links.mjs'
 import { aiProviders } from './ai.mjs'
+import { hasRankedThreads } from '../sources/ranked-threads.mjs'
+import { dailyPostTime } from './daily-threads.mjs'
 
 export function createRepository(store, channels, media, clock, postQueue, backgrounds) {
   const { db } = store
@@ -31,14 +33,18 @@ export function createRepository(store, channels, media, clock, postQueue, backg
   const item = (wid, key) => required('auto_items', wid, key)
   const scope = (wid, key) => 'automation-source:' + wid + ':' + key
   const secrets = (s) => store.unseal(s.encrypted, scope(s.wid, s.id))
-  const describe = (s) => ({
-    id: s.id,
-    name: s.name,
-    type: s.type,
-    locator: s.locator,
-    settings: JSON.parse(s.settings),
-    secretKeys: Object.keys(secrets(s)),
-  })
+  const describe = (s) => {
+    const secretKeys = Object.keys(secrets(s))
+    return {
+      id: s.id,
+      name: s.name,
+      type: s.type,
+      locator: s.locator,
+      settings: JSON.parse(s.settings),
+      secretKeys,
+      rankedThreads: hasRankedThreads({ ...s, secretKeys }),
+    }
+  }
   const describeRecipe = (r) => ({
     ...JSON.parse(r.spec),
     id: r.id,
@@ -105,13 +111,26 @@ export function createRepository(store, channels, media, clock, postQueue, backg
         fail(400, 'Tải video nền vào workspace này.')
       if (
         ['threads_account', 'threads_search', 'threads_post', 'threads_link'].includes(s.type) &&
-        spec.media.commentOrder === 'reactions'
+        spec.media.commentOrder === 'reactions' &&
+        !describe(s).rankedThreads
       )
         fail(
           400,
           'Nguồn API cung cấp thứ tự trả lời. Để xếp theo số tương tác, chọn nguồn bài tự chọn và nhập số thực tế.',
         )
     }
+    if (spec.media.minComments && spec.approval !== 'review')
+      fail(400, 'Mẫu Reel hằng ngày yêu cầu duyệt trước khi xếp lịch.')
+    if (
+      spec.media.minComments &&
+      (!describe(s).rankedThreads ||
+        spec.media.commentOrder !== 'reactions' ||
+        spec.frequency === 'watch')
+    )
+      fail(
+        400,
+        'Quy trình lọc từ 10 bình luận cần nguồn Threads có lượt tim, xếp theo lượt tim và kiểm tra theo lịch.',
+      )
     if (isPinned(s.type) && spec.frequency === 'watch')
       fail(400, 'Bài tự chọn dùng lịch ngày, theo chu kỳ hoặc chạy ngay.')
     if (spec.frequency === 'watch') {
@@ -122,7 +141,10 @@ export function createRepository(store, channels, media, clock, postQueue, backg
       )
         fail(400, 'Hãy chọn theo dõi nguồn này trong mục Theo dõi trước khi bật quy trình.')
     }
-    if (!providerCatalog.find((p) => p.id === s.type).ranking.includes(spec.rank))
+    if (
+      !(describe(s).rankedThreads && spec.rank === 'hot') &&
+      !providerCatalog.find((p) => p.id === s.type).ranking.includes(spec.rank)
+    )
       fail(400, 'Nguồn chưa hỗ trợ cách xếp hạng này.')
     if (spec.aiProvider !== 'none' && !aiProviders.some((p) => p.id === spec.aiProvider))
       fail(400, 'Nhà cung cấp AI không hợp lệ.')
@@ -163,7 +185,17 @@ export function createRepository(store, channels, media, clock, postQueue, backg
           "SELECT id,recipeId,title,json_extract(src,'$.url') sourceUrl,status,detail,targets,mediaUrl,subtitleUrl,postId,createdAt,updatedAt,EXISTS(SELECT 1 FROM plan_rules p WHERE p.recipe=i.recipeId AND json_extract(p.spec,'$.active')=1) AS planned,(recipeRev<>(SELECT rev FROM auto_recipes WHERE id=i.recipeId) OR sourceRev<>(SELECT s.rev FROM auto_recipes r JOIN auto_sources s ON s.id=r.sourceId WHERE r.id=i.recipeId)) AS outdated FROM auto_items i WHERE wid=? ORDER BY createdAt DESC,rowid DESC LIMIT ?",
         )
         .all(wid, POLICY.recentRows)
-        .map((r) => ({ ...r, targets: JSON.parse(r.targets), outdated: Boolean(r.outdated) })),
+        .map((r) => {
+          const targets = JSON.parse(r.targets)
+          return {
+            ...r,
+            targets,
+            outdated: Boolean(r.outdated),
+            ...(r.status === 'review' && targets[0]?.rankedCommentCount
+              ? { suggestedAt: dailyPostTime(clock()) }
+              : {}),
+          }
+        }),
       polls: db
         .prepare(
           'SELECT id,recipeId,status,detail,createdAt,finishedAt FROM auto_polls WHERE wid=? ORDER BY createdAt DESC,rowid DESC LIMIT ?',

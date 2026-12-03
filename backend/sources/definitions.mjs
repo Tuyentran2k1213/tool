@@ -156,9 +156,9 @@ export const providerCatalog = [
     'threads_account',
     'Threads · hồ sơ',
     'me hoặc @username',
-    access,
+    ['accessToken', 'infominerKey'],
     ['latest'],
-    'Dùng threads_basic cho chủ token; đọc hồ sơ công khai cần quyền profile discovery.',
+    'Meta dùng accessToken để đọc bài mới. Để dựng Reel theo lượt tim của hồ sơ công khai, nhập @username và khóa infominerKey của InfoMiner.',
   ),
   {
     ...define(
@@ -186,9 +186,17 @@ export const providerCatalog = [
     'threads_search',
     'Threads · tìm kiếm',
     'Từ khóa',
-    access,
+    ['accessToken', 'infominerKey'],
     BOTH,
-    'Dùng threads_keyword_search. TOP/RECENT theo xếp hạng gốc của Threads.',
+    'Meta dùng accessToken và threads_keyword_search. Với mẫu Reel theo lượt tim, điền infominerKey của InfoMiner cho từ khóa này.',
+  ),
+  define(
+    'threads_feed',
+    'Threads · feed có lượt tim',
+    'URL HTTPS của feed JSON do nguồn cung cấp',
+    feed,
+    BOTH,
+    'Mỗi bài cần url Threads, publishedAt, text, likes hoặc score, và replies gồm id, text, author, likes. Nguồn công khai không cần khóa. Có ví dụ trong mẫu Reel Threads hằng ngày.',
   ),
   define(
     'tiktok_account',
@@ -262,7 +270,8 @@ export function validateSource(source) {
     locator = parsePostLink(locator, platformOf(type)).url
   if (type === 'conversation_import') locator = parsePostLink(locator, undefined, true).url
   if (type === 'threads_selection') locator = locator.split(/[?#]/)[0].replace(/\/$/, '')
-  if (isPublisherType(type) || type === 'public_html') locator = publisherUrl(locator).href
+  if (isPublisherType(type) || ['threads_feed', 'public_html'].includes(type))
+    locator = publisherUrl(locator).href
   else if (
     !locator ||
     locator.length > MAX.locator ||
@@ -274,7 +283,7 @@ export function validateSource(source) {
   if (!p.ranking.includes(order)) sourceError('Nguồn chưa hỗ trợ thứ tự yêu cầu.')
   const settings = { limit: integer(raw.limit, 10, 1, MAX.items), order }
   if (
-    type === 'public_html' &&
+    ['public_html', 'threads_feed'].includes(type) &&
     [...new URL(locator).searchParams.keys()].some((k) =>
       /token|signature|password|credential|secret|api.?key/i.test(k),
     )

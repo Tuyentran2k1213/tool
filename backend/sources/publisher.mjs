@@ -22,7 +22,7 @@ function feedMedia(value, base, hosts) {
     return ''
   }
 }
-function jsonEntries(raw) {
+export function jsonItems(raw) {
   let parsed
   try {
     parsed = JSON.parse(raw)
@@ -31,30 +31,28 @@ function jsonEntries(raw) {
   }
   const items = Array.isArray(parsed) ? parsed : parsed?.items
   if (!Array.isArray(items)) sourceError('Feed JSON cần mảng items hoặc danh sách bài.')
-  return items
-    .slice(0, MAX_ITEMS)
-    .filter((item) => item && typeof item === 'object')
-    .map((item) => {
-      const attachments = Array.isArray(item.attachments) ? item.attachments : []
-      const media = attachments.find(
-        (x) => x?.url && /^(?:video|audio|image)\//.test(x.mime_type || ''),
-      )
-      return {
-        externalId: item.externalId ?? item.id,
-        title: item.title,
-        body: item.body ?? item.content_text ?? (plainText(item.content_html) || item.summary),
-        url: item.url || item.external_url,
-        publishedAt: item.publishedAt || item.date_published,
-        score: item.score,
-        mediaUrl: item.mediaUrl || media?.url,
-        mediaMime: item.mediaMime || media?.mime_type,
-        stemUrl: item.stemUrl,
-        imageUrl: item.imageUrl || item.image,
-        cues: item.cues,
-        transcript: item.transcript,
-        transcriptLanguage: item.transcriptLanguage,
-      }
-    })
+  return items.slice(0, MAX_ITEMS).filter((item) => item && typeof item === 'object')
+}
+function jsonEntries(raw) {
+  return jsonItems(raw).map((item) => {
+    const attachments = Array.isArray(item.attachments) ? item.attachments : []
+    const media = attachments.find((x) => x?.url && /^(?:video|audio|image)\//.test(x.mime_type || ''))
+    return {
+      externalId: item.externalId ?? item.id,
+      title: item.title,
+      body: item.body ?? item.content_text ?? (plainText(item.content_html) || item.summary),
+      url: item.url || item.external_url,
+      publishedAt: item.publishedAt || item.date_published,
+      score: item.score,
+      mediaUrl: item.mediaUrl || media?.url,
+      mediaMime: item.mediaMime || media?.mime_type,
+      stemUrl: item.stemUrl,
+      imageUrl: item.imageUrl || item.image,
+      cues: item.cues,
+      transcript: item.transcript,
+      transcriptLanguage: item.transcriptLanguage,
+    }
+  })
 }
 function xmlEntries(raw, trends = false) {
   const parser = new SaxesParser({ xmlns: false }),

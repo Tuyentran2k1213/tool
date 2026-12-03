@@ -3,18 +3,23 @@ import { check, limits } from './runtime.mjs'
 const sentenceParser = new Intl.Segmenter('vi', { granularity: 'sentence' })
 const cardLength = 92
 const gap = { intro: 0.2, clause: 0.16, sentence: 0.34, question: 0.47, block: 0.72 }
-export function narration(blocks) {
+export function narration(blocks, hasOutro = false) {
   check(
     Array.isArray(blocks) &&
       blocks.length >= 2 &&
-      blocks.length <= 21 &&
+      blocks.length <= (hasOutro ? 22 : 21) &&
       blocks.every((s) => typeof s === 'string' && s.trim()),
     'Cần chủ đề và từ 1 đến 20 bình luận.',
   )
   check(blocks.join('').length <= limits.text, 'Kịch bản vượt 24.000 ký tự.')
   const phrases = []
   for (const [i, block] of blocks.entries()) {
-    const label = i ? 'Bình luận ' + i + ' / ' + (blocks.length - 1) : 'Chủ đề'
+    const label =
+      hasOutro && i === blocks.length - 1
+        ? 'Lời kết'
+        : i
+          ? 'Bình luận ' + i + ' / ' + (blocks.length - 1 - Number(hasOutro))
+          : 'Chủ đề'
     let first = true
     for (const { segment } of sentenceParser.segment(block)) {
       let line = ''

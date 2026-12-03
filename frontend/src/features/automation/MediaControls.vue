@@ -6,12 +6,15 @@ import { backgroundsText as b } from '../../i18n/backgrounds'
 import BackgroundShelf from './BackgroundShelf.vue'
 import UiField from '../../shared/UiField.vue'
 import MediaUpload from './MediaUpload.vue'
+import ReelStyleControls from './ReelStyleControls.vue'
 import type { AutomationState, BackgroundPreset, MediaSettings } from './model'
 const props = defineProps<{
   capabilities: AutomationState['capabilities']
   backgrounds?: BackgroundPreset[]
   languageAi?: boolean
   youtube?: boolean
+  threads?: boolean
+  studioStyle?: AutomationState['reelStudio']
 }>()
 const emit = defineEmits<{ uploading: [value: boolean] }>()
 const media = defineModel<MediaSettings>({ required: true })
@@ -64,6 +67,12 @@ function region(mode: string) {
       >
       <template v-if="media.template === 'thread_comments'">
         <p class="hint">{{ m.threadHelp }}</p>
+        <ReelStyleControls
+          :settings="media"
+          :catalog="studioStyle"
+          :threads="threads"
+          @change="Object.assign(media, $event)"
+        />
         <p v-if="media.voiceMode !== 'silent'" class="notice">{{ m.speechRequired }}</p>
         <div class="grid2">
           <UiField :label="m.cardLayout"

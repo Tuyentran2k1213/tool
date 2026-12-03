@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { narration, narrationTimeline } from './comment-timing.mjs'
 import { ass, cuesFor, srt } from './captions.mjs'
+import { mixReelAudio } from './reel-audio.mjs'
+import { reactionBeats } from './reel-style.mjs'
 import {
   check,
   inputFile,
@@ -391,6 +393,11 @@ export async function runCommentReel({
   voiceMode = 'single',
   platform = 'Threads',
   metadata = [],
+  screenshots = [],
+  music = '',
+  memes = false,
+  outro = '',
+  brand = '',
   stickerPath,
 }) {
   return bounded(signal, async (dir, abort) => {
@@ -398,7 +405,9 @@ export async function runCommentReel({
       dest = await destination(outputPath),
       source = await probe(file, abort)
     check(source.video && !source.image, 'Chọn tệp video chuyển động làm nền.')
-    const phrases = narration(blocks)
+    const discussion = blocks
+    if (outro) blocks = [...blocks, outro]
+    const phrases = narration(blocks, Boolean(outro))
     const synthesized =
       voiceMode === 'silent'
         ? null
@@ -407,7 +416,9 @@ export async function runCommentReel({
             {
               voice: 'hai_dang',
               texts: phrases.map((p) => p.text),
-              speakers: phrases.map((p) => (voiceMode === 'rotate' ? p.block : 0)),
+              speakers: phrases.map((p) =>
+                voiceMode === 'rotate' && p.block < discussion.length ? p.block : 0,
+              ),
             },
             dir,
             abort,
@@ -427,14 +438,19 @@ export async function runCommentReel({
         ? 'Video vượt 3 phút cho YouTube Shorts. Chọn ít bình luận hơn hoặc chuyển sang Video.'
         : 'Video vượt 15 phút. Hãy giảm số bình luận.',
     )
-    const trackArgs = synthesized
+    const voice = synthesized
         ? ['-i', await ttsTrack(cues, dir, abort, synthesized)]
         : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono'],
       out = path.join(dir, 'reel.mp4')
+    const beats = (memes ? reactionBeats(discussion) : []).map((effect) => ({
+      ...effect,
+      at: cues.findLast((c) => c.block === effect.block).end + 0.03,
+    }))
+    const trackArgs = await mixReelAudio({ ff, dir, signal: abort, voice, duration, music, beats })
     const base = "crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=720:1280,setsar=1,fps=24"
     let extra = [],
       filters
-    if (layout === 'classic') {
+    if (layout === 'classic' && !screenshots.some(Boolean) && !beats.length) {
       await writeFile(path.join(dir, 'captions.ass'), ass(cues, 720, 1280, true))
       filters = [
         '-map',
@@ -443,7 +459,15 @@ export async function runCommentReel({
         base + ',boxblur=8:2,eq=brightness=-0.10,ass=filename=captions.ass',
       ]
     } else {
-      check(['white', 'framed'].includes(layout), 'Mẫu thẻ không hợp lệ.')
+      check(['white', 'framed', 'classic'].includes(layout), 'Mẫu thẻ không hợp lệ.')
+      for (const [index, filename] of screenshots.entries()) {
+        if (filename) {
+          const target = path.join(dir, 'thread-screen-' + index)
+          await copyFile(await inputFile(filename), target)
+          if (await lstat(filename + '.focus.json').catch(() => null))
+            await copyFile(filename + '.focus.json', target + '.focus.json')
+        }
+      }
       if (layout === 'framed' && stickerPath) {
         const sticker = await inputFile(stickerPath)
         check((await probe(sticker, abort)).image, 'Nhãn dán cần là một tệp ảnh.')
@@ -471,6 +495,9 @@ export async function runCommentReel({
           cues,
           platform,
           meta: blocks.map((_, i) => metadata[i] || {}),
+          beats,
+          brand,
+          outro: outro ? blocks.length - 1 : null,
         }),
         error: 'Không dựng được thẻ hội thoại. Kiểm tra Pillow và phông chữ trên máy chủ.',
       })

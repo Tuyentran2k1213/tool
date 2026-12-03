@@ -11,10 +11,19 @@ import KeyEditor from '../../settings/KeyEditor.vue'
 import UiField from '../../shared/UiField.vue'
 import { required, read, type FormValues } from '../../settings/model'
 import { attrsToValues, type AutomationState, type Source } from './model'
-const props = defineProps<{ model: AutomationState; source?: Source }>(),
+const props = defineProps<{ model: AutomationState; source?: Source; dailySetup?: boolean }>(),
   emit = defineEmits<{ saved: [] }>()
+const types = computed(() =>
+  props.dailySetup
+    ? props.model.sourceTypes.filter((s) =>
+        ['threads_feed', 'threads_search', 'threads_account'].includes(s.id),
+      )
+    : props.model.sourceTypes,
+)
 const type = ref(
-  props.source?.type || props.model.sourceTypes.find((s) => s.available !== false)?.id || '',
+  props.source?.type ||
+    (props.dailySetup ? 'threads_search' : types.value.find((s) => s.available !== false)?.id) ||
+    '',
 )
 const adapter = computed(() => props.model.sourceTypes.find((a) => a.id === type.value))
 const publicEditor = ref<InstanceType<typeof KeyEditor>>(),
@@ -64,12 +73,7 @@ async function save(v: FormValues) {
     ><UiField :label="t.name"><Field name="name" required maxlength="100" /></UiField
     ><UiField :label="m.sourceType"
       ><select v-model="type" required :disabled="!!source">
-        <option
-          v-for="a in model.sourceTypes"
-          :key="a.id"
-          :value="a.id"
-          :disabled="a.available === false"
-        >
+        <option v-for="a in types" :key="a.id" :value="a.id" :disabled="a.available === false">
           {{ a.label }}
         </option>
       </select></UiField

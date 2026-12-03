@@ -3,7 +3,14 @@ import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { t } from './i18n/vi'
 import { equal, type Post } from './api'
 import { useStudio } from './composables/useStudio'
-import { backgroundHash, type GuideTab, pages, contentPages, type Page } from './shared/view'
+import {
+  backgroundHash,
+  dailyThreadsHash,
+  type GuideTab,
+  pages,
+  contentPages,
+  type Page,
+} from './shared/view'
 import AuthScreen from './features/auth/AuthScreen.vue'
 import NavigationRail from './shared/NavigationRail.vue'
 import GuideView from './features/GuideView.vue'
@@ -36,7 +43,8 @@ function historyVideoDone() {
   history.replaceState(null, '', '#automation')
 }
 function readPage() {
-  if (incomingVideo.value || location.hash === backgroundHash) return 'automation'
+  if (incomingVideo.value || [backgroundHash, dailyThreadsHash].includes(location.hash))
+    return 'automation'
   const hash = location.hash.slice(1) as Page
   return pages.includes(hash) ? hash : 'calendar'
 }
@@ -85,7 +93,11 @@ function navigate(p: Page, tab: GuideTab = 'recipes') {
     history.replaceState(
       null,
       '',
-      p === 'automation' && tab === 'backgrounds' ? backgroundHash : '#' + p,
+      p === 'automation' && tab === 'daily'
+        ? dailyThreadsHash
+        : p === 'automation' && tab === 'backgrounds'
+          ? backgroundHash
+          : '#' + p,
     )
 }
 async function retryWorkspace() {
@@ -206,6 +218,7 @@ const activePost = computed(
         <AutomationView
           :incoming-video="incomingVideo"
           @consume-video="historyVideoDone"
+          @accounts="navigate('accounts')"
           :initial-tab="automationTab"
           :watch-page="page === 'watch'"
           v-else-if="(page === 'automation' || page === 'watch') && session.workspace && session.user"

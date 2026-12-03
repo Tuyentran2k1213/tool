@@ -12,7 +12,9 @@ import UiDialog from '../../shared/UiDialog.vue'
 import WatchPanel from './WatchPanel.vue'
 import VideoDownloads from './VideoDownloads.vue'
 import BackgroundShelf from './BackgroundShelf.vue'
-import { backgroundHash } from '../../shared/view'
+import { backgroundHash, dailyThreadsHash } from '../../shared/view'
+import DailyThreads from './DailyThreads.vue'
+import { dailyThreads as daily } from '../../i18n/dailyThreads'
 import SourceForm from './SourceForm.vue'
 import ProviderForm from './ProviderForm.vue'
 import RecipeForm from './RecipeForm.vue'
@@ -30,20 +32,23 @@ const props = defineProps<{
   state: State
   session: Session
   watchPage?: boolean
-  initialTab?: Tab
+  initialTab?: Tab | 'daily'
   incomingVideo?: string
 }>()
-const emit = defineEmits<{ consumeVideo: [] }>()
+const emit = defineEmits<{ consumeVideo: []; accounts: [] }>()
 type Tab = 'recipes' | 'sources' | 'providers' | 'runs' | 'downloads' | 'backgrounds'
 type Modal =
-  | { kind: 'source'; source?: Source }
+  | { kind: 'daily' }
+  | { kind: 'source'; source?: Source; dailySetup?: boolean }
   | { kind: 'recipe'; recipe?: Recipe }
   | { kind: 'provider'; provider: Provider }
   | { kind: 'run'; run: Run }
   | { kind: 'execute'; recipe: Recipe }
   | { kind: 'preview'; recipe: Recipe }
-const tab = ref<Tab>(props.initialTab || 'recipes'),
-  modal = ref<Modal | null>(null),
+const tab = ref<Tab>(props.initialTab === 'daily' ? 'recipes' : props.initialTab || 'recipes'),
+  modal = ref<Modal | null>(
+    location.hash === dailyThreadsHash || props.initialTab === 'daily' ? { kind: 'daily' } : null,
+  ),
   notice = ref('')
 const scope = computed(() => ['workspace', props.session.workspace!.id, props.session.user!.id])
 const cache = useQueryClient()
@@ -93,7 +98,10 @@ const preview = useMutation({
 })
 function linkPreview(sourceId: string) {
   const type = data.value.sources.find((s) => s.id === sourceId)?.type || ''
-  return type !== 'threads_selection' && /^(facebook|x|reddit|youtube|tiktok|threads)_/.test(type)
+  return (
+    !['threads_feed', 'threads_selection'].includes(type) &&
+    /^(facebook|x|reddit|youtube|tiktok|threads)_/.test(type)
+  )
 }
 function tryVideo(recipe: Recipe, url = '') {
   locator.value = url
@@ -107,6 +115,11 @@ const run = useMutation({
     return saved(m.queued)
   },
 })
+async function onSourceSaved() {
+  const resume = modal.value?.kind === 'source' && modal.value.dailySetup
+  await saved()
+  if (resume) modal.value = { kind: 'daily' }
+}
 function addSource() {
   tab.value = 'sources'
   modal.value = { kind: 'source' }
@@ -119,7 +132,7 @@ function useTab(p: Tab) {
   if (
     !props.watchPage &&
     !props.incomingVideo &&
-    (p === 'backgrounds' || location.hash === backgroundHash)
+    (p === 'backgrounds' || [backgroundHash, dailyThreadsHash].includes(location.hash))
   ) {
     history.replaceState(null, '', p === 'backgrounds' ? backgroundHash : '#automation')
   }
@@ -131,6 +144,7 @@ const configFor = (id: string) => data.value.aiConfigs.find((c) => c.provider ==
 const title = computed(() => {
   const s = modal.value
   if (!s) return ''
+  if (s.kind === 'daily') return daily.title
   if (s.kind === 'source') return s.source?.name || m.newSource
   if (s.kind === 'recipe') return s.recipe?.name || m.newRecipe
   if (s.kind === 'provider') return m.providerConfig + ' · ' + s.provider.name
@@ -164,6 +178,11 @@ const usesSlots = (id: string) =>
         primary
         @click="modal = { kind: 'recipe' }"
         >{{ m.newRecipe }}</UiButton
+      ><UiButton
+        v-if="admin && !watchPage && tab === 'recipes'"
+        :disabled="!query.data.value"
+        @click="modal = { kind: 'daily' }"
+        >{{ daily.open }}</UiButton
       ><UiButton
         v-if="admin && (watchPage || tab === 'sources')"
         :disabled="!query.data.value"
@@ -341,11 +360,19 @@ const usesSlots = (id: string) =>
     >
   </template>
   <UiDialog v-if="modal" :title="title" @close="modal = null"
-    ><SourceForm
-      v-if="modal.kind === 'source' && admin"
+    ><DailyThreads
+      v-if="modal.kind === 'daily' && admin"
+      :model="data"
+      :state="state"
+      @saved="saved"
+      @source="(s) => (modal = { kind: 'source', source: s, dailySetup: true })"
+      @accounts="emit('accounts')"
+    /><SourceForm
+      v-else-if="modal.kind === 'source' && admin"
       :model="data"
       :source="modal.source"
-      @saved="saved()"
+      :daily-setup="modal.dailySetup"
+      @saved="onSourceSaved"
     /><ProviderForm
       v-else-if="modal.kind === 'provider' && admin"
       :devices="state.devices"
@@ -372,7 +399,7 @@ const usesSlots = (id: string) =>
       @submit.prevent="preview.mutate(modal.recipe.id)"
     >
       <p>{{ m.tryHint }}</p>
-      <label v-if="linkPreview(modal.recipe.sourceId)"
+      <label v-if="!modal.recipe.media.minComments && linkPreview(modal.recipe.sourceId)"
         >{{ m.tryLink }}<input type="url" v-model="locator"
       /></label>
       <p v-if="preview.error.value" class="form-error" role="alert">

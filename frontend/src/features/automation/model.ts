@@ -21,6 +21,7 @@ export interface Source {
   locator: string
   settings: Record<string, string | number>
   secretKeys: string[]
+  rankedThreads?: boolean
 }
 export interface Provider {
   id: string
@@ -65,7 +66,18 @@ export interface BackgroundPreset {
   licenseUrl: string
   duration: number
 }
-export interface MediaSettings {
+export interface ReelStyle {
+  screenMode?: 'cards' | 'prefer' | 'required'
+  music?: string
+  memes?: boolean
+  outro?: string
+}
+export interface StyleCatalog {
+  defaults: ReelStyle
+  endings: string[]
+  tracks: Record<string, string>
+}
+export interface MediaSettings extends ReelStyle {
   backgroundMode?: 'upload' | 'fixed' | 'shuffle'
   backgroundPreset?: string
   backgroundGroup?: string
@@ -77,6 +89,7 @@ export interface MediaSettings {
   youtubeHeight?: number
   vietnameseSrt?: string
   stickerId?: string
+  minComments?: number
   commentCount?: number
   commentOrder?: 'source' | 'reactions'
   backgroundId?: string
@@ -115,6 +128,8 @@ export interface Recipe {
   lastDetail?: string
 }
 export interface Output {
+  reelStyle?: { outro: string; music: string; screenMode: string; captured: number; total: number }
+  rankedCommentCount?: number
   backgroundLabel?: string
   scheduledAt?: string
   postId?: string
@@ -126,6 +141,7 @@ export interface Output {
   mediaUrl?: string
 }
 export interface Run {
+  suggestedAt?: number
   planned?: boolean
   outdated?: boolean
   id: string
@@ -153,6 +169,7 @@ export interface Poll {
   finishedAt?: number | string
 }
 export interface AutomationState {
+  reelStudio?: StyleCatalog
   backgrounds?: BackgroundPreset[]
   polls: Poll[]
   sources: Source[]

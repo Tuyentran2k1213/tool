@@ -71,7 +71,7 @@ def card(page, meta, platform, framed):
         d.text((PAD,8), platform, font=META, fill="#864712")
         d.rounded_rectangle((12,39,WIDTH-13,height-13),radius=14,fill=WHITE)
     index=page["block"]
-    label="Chủ đề" if not index else "Bình luận "+str(index)
+    label=meta.get("label") or ("Chủ đề" if not index else "Bình luận "+str(index))
     name=str(meta.get("author") or label).strip()[:34]
     d.ellipse((PAD,22+offset,PAD+51,73+offset),fill="#eee6db" if framed else "#e4eaf5")
     d.text((PAD+25,47+offset),name[:1].upper(),font=AUTHOR,fill=INK,anchor="mm")
@@ -87,7 +87,7 @@ def card(page, meta, platform, framed):
     return im
 
 
-def cat():
+def cat(reaction=None):
     im=Image.new("RGBA",(215,195))
     d=ImageDraw.Draw(im)
     d.polygon([(22,94),(17,9),(80,42),(141,43),(204,7),(192,101)],fill="#6b5449")
@@ -100,7 +100,44 @@ def cat():
     for x,side in [(50,-1),(167,1)]:
         for y in (128,139):
             d.line((x,y,x+side*37,y-5),fill="#6b5449",width=3)
+    if reaction:
+        d.ellipse((42,81,170,143),fill="#e6d6c7")
+        for x in (75,140):
+            if reaction=="laugh":
+                d.arc((x-13,96,x+13,120),185,350,fill=INK,width=5)
+                d.ellipse((x+10,114,x+18,126),fill="#54b8e5")
+            else:
+                d.ellipse((x-12,94,x+12,120),fill="white",outline=INK,width=3)
+                d.ellipse((x-3,102,x+4,112),fill=INK)
+        d.ellipse((92,121,123,147 if reaction=="laugh" else 154),fill="#723d42")
+        if reaction=="laugh": d.arc((93,127,122,148),0,180,fill="#f19298",width=6)
     return im
+
+
+def full_screen(index):
+    src=Path(f"thread-screen-{index}")
+    if not src.is_file(): return None
+    with Image.open(src) as raw:
+        if raw.width*raw.height > 9_000_000: raise ValueError("Screenshot too large")
+        img=raw.convert("RGBA")
+    focus=Path(str(src)+".focus.json")
+    detail=None
+    if focus.is_file():
+        box=json.loads(focus.read_text())
+        if len(box)==4 and 0<=box[0]<box[2]<=img.width and 0<=box[1]<box[3]<=img.height:
+            detail=img.crop(tuple(box))
+    img.thumbnail((665,1030),Image.Resampling.LANCZOS)
+    if img.height<1030 and img.width<665:
+        scale=min(665/img.width,1030/img.height)
+        img=img.resize((round(img.width*scale),round(img.height*scale)),Image.Resampling.LANCZOS)
+    if detail:
+        detail.thumbnail((665,260),Image.Resampling.LANCZOS)
+        combined=Image.new("RGBA",(665,img.height+14+detail.height))
+        combined.alpha_composite(img,((665-img.width)//2,0))
+        combined.alpha_composite(detail,((665-detail.width)//2,img.height+14))
+        combined.thumbnail((665,1050),Image.Resampling.LANCZOS)
+        return combined
+    return img
 
 
 def main():
@@ -115,8 +152,13 @@ def main():
     previous=None
     for i,page in enumerate(panels):
         scene=Image.new("RGBA",CANVAS)
-        im=card(page,job["meta"][page["block"]],job["platform"],framed)
-        if framed:
+        index=page["block"]
+        meta=dict(job["meta"][index])
+        if index==job.get("outro"): meta.update(label="Lời kết",author=job.get("brand") or "Lời kết")
+        im=full_screen(index)
+        original=im is not None
+        if not original: im=card(page,meta,job["platform"] if index!=job.get("outro") else "Lời kết",framed)
+        if framed and not original:
             if previous is not None:
                 ghost=previous.copy()
                 ghost.thumbnail((510,210))
@@ -126,10 +168,26 @@ def main():
             im=im.rotate(1.5 if page["block"]%2 else -1.5, Image.Resampling.BICUBIC,expand=True)
             scene.alpha_composite(sticker,((CANVAS[0]-sticker.width)//2,1170-sticker.height))
         scene.alpha_composite(im,((CANVAS[0]-im.width)//2,(CANVAS[1]-im.height)//2))
+        if original and job.get("brand"):
+            d=ImageDraw.Draw(scene)
+            label=str(job["brand"])[:40]
+            y=(CANVAS[1]+im.height)//2+14
+            w=min(680,round(d.textlength(label,font=META))+28)
+            d.rounded_rectangle(((720-w)//2,y,(720+w)//2,y+35),radius=12,fill=(18,22,27,212))
+            d.text((360,y+17),label,font=META,anchor="mm",fill=WHITE)
         filename=f"card-{i}.png"
         scene.save(filename, compress_level=2)
         start=page["start"] if i else 0
         end=panels[i+1]["start"] if i+1<len(panels) else job["cues"][-1]["end"]
+        beat=next((b for b in job.get("beats",[]) if b["block"]==index and start<b["at"]<end-.1),None)
+        if beat:
+            at=beat["at"]
+            manifest.extend([f"file {filename}",f"duration {at-start:.5f}"])
+            reaction=cat(beat["type"])
+            scene.alpha_composite(reaction,(460,995))
+            filename=f"reaction-{i}.png"
+            scene.save(filename,compress_level=2)
+            start=at
         manifest.extend([f"file {filename}",f"duration {end-start:.5f}"])
     manifest.append(f"file {filename}")
     Path("cards.ffconcat").write_text("\n".join(manifest)+"\n",encoding="ascii")

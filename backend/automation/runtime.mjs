@@ -9,6 +9,11 @@ import { readSocialReplies } from '../sources/conversations.mjs'
 import { facebookReader, videoDownload } from '../sources/facebook-video.mjs'
 import { readThreadReplies } from '../sources/native.mjs'
 import { createPlanner } from './planner.mjs'
+import { captureThreadScreens } from '../sources/thread-screens.mjs'
+import { dailyStyle, reelEndings, musicTracks } from '../../media-worker/reel-style.mjs'
+import { createPageTopics } from './page-topics.mjs'
+import { dailyPostTime, installDailyThreads, qualifyingThreads } from './daily-threads.mjs'
+import { rankedThreadPosts, rankedThreadReplies, threadsFeed } from '../sources/ranked-threads.mjs'
 import { createWatch } from './watch.mjs'
 import { acceptsTopic, withOutputTags } from './topics.mjs'
 import { acquireSource, downloadPublisherMedia } from '../sources/index.mjs'
@@ -22,7 +27,7 @@ import {
 import { createRepository } from './repository.mjs'
 import { aiProviders, createAI, rewrite } from './ai.mjs'
 import { renderMedia } from './render.mjs'
-import { POLICY, choice, nextCheck, selectItems } from './model.mjs'
+import { POLICY, choice, nextCheck, selectItems, dayKey } from './model.mjs'
 import { LIMIT, TIME } from '../policy.mjs'
 import { tx, id, fail, str } from '../storage.mjs'
 import { requireAdmin } from '../auth.mjs'
@@ -52,6 +57,7 @@ export function createAutomation({
 }) {
   const { db } = store,
     backgrounds = createBackgroundLibrary(db, dir),
+    pageTopics = createPageTopics(db),
     repo = createRepository(store, channels, media, clock, postQueue, backgrounds),
     ai = createAI(store, { fetchImpl, clock })
   const planner = createPlanner({ db, repo, clock })
@@ -62,6 +68,9 @@ export function createAutomation({
     mediaCapabilities,
     runCommentReel,
     readThreadReplies,
+    captureThreadScreens,
+    rankedThreadPosts,
+    rankedThreadReplies,
     readSocialReplies,
     runMediaJob,
     transcribeMedia,
@@ -219,19 +228,24 @@ export function createAutomation({
       fail(409, 'Danh tính tài khoản đã đổi. Kiểm tra đích và lưu lại quy trình.')
     return bindings
   }
-  function queueItems(r, s, bindings, picked, limit, hold = false) {
+  function freshItems(r, s, picked) {
     const sourceKey = repo.sourceKey(s)
     const isSeen = db.prepare(
       'SELECT 1 FROM auto_seen WHERE recipeId=? AND sourceKey=? AND externalId=?',
     )
     const rule = planner.rule(r.wid, r.id)
-    const { targets } = repo.describeRecipe(r)
-    const fresh = picked.filter(
+    const { targets, media: options } = repo.describeRecipe(r)
+    return picked.filter(
       (row) =>
         (!rule?.active || planner.matches(rule, row)) &&
         !isSeen.get(r.id, sourceKey, row.externalId) &&
+        (!options.minComments || targets.every((t) => !pageTopics.known(r.wid, t.accountId, row))) &&
         targets.some((target) => acceptsTopic(target, row)),
     )
+  }
+  function queueItems(r, s, bindings, picked, limit, hold = false) {
+    const fresh = freshItems(r, s, picked),
+      sourceKey = repo.sourceKey(s)
     const mark = db.prepare('INSERT OR IGNORE INTO auto_seen VALUES(?,?,?,?)')
     let count = 0
     for (const row of fresh) {
@@ -260,6 +274,10 @@ export function createAutomation({
           r.rev,
           s.rev,
         )
+      if (result.changes && row.rankedReplies && repo.describeRecipe(r).media.minComments) {
+        for (const target of repo.describeRecipe(r).targets)
+          pageTopics.remember(r.wid, target.accountId, row)
+      }
       if (hold && result.changes) db.prepare('INSERT INTO auto_review_holds VALUES(?)').run(itemId)
       count += Number(result.changes)
     }
@@ -312,13 +330,43 @@ export function createAutomation({
           Math.ceil(spec.lookbackHours / HOURS_PER_DAY),
         ),
       }
-      const rows = await deps.acquireSource({ source, secrets: repo.secrets(s), fetchImpl, signal })
+      if (
+        spec.media.minComments &&
+        db
+          .prepare('SELECT 1 FROM auto_items WHERE recipeId=? AND createdAt>=? LIMIT 1')
+          .get(r.id, Date.parse(dayKey(clock()) + 'T00:00:00+07:00'))
+      ) {
+        const detail = 'Quy trình đã nhận một bài hôm nay. Mở Kết quả chạy để xem hoặc duyệt.'
+        db.prepare(
+          "UPDATE auto_polls SET status='empty',detail=?,finishedAt=?,claim=NULL WHERE id=?",
+        ).run(detail, clock(), j.id)
+        recipeStatus(r.id, 'empty', detail)
+        return
+      }
+      const secrets = repo.secrets(s)
+      const remoteRanking =
+        source.rankedThreads &&
+        source.type !== threadsFeed &&
+        !preview?.locator &&
+        (spec.media.commentOrder === 'reactions' ||
+          (source.type === 'threads_account' && spec.rank === 'hot'))
+      if (spec.media.minComments && !source.rankedThreads)
+        fail(400, 'Nguồn đã mất cấu hình đọc lượt tim. Mở nguồn để kết nối lại.')
+      const rows = remoteRanking
+        ? await deps.rankedThreadPosts(source, secrets.infominerKey, fetchImpl, signal, clock())
+        : await deps.acquireSource({ source, secrets, fetchImpl, signal })
+      const ranked = isPinned(source.type) ? rows : selectItems(rows, spec, new Set(), clock())
+      const picked = spec.media.minComments
+        ? await qualifyingThreads(freshItems(r, s, ranked), spec, source, (url) =>
+            deps.rankedThreadReplies(url, secrets.infominerKey, fetchImpl, signal),
+          )
+        : ranked
       signal.throwIfAborted()
       tx(db, () => {
         if (!owned('auto_polls', j)) return
         if (r.rev !== repo.recipe(j.wid, r.id).rev || s.rev !== repo.source(j.wid, s.id).rev)
           fail(409, changed)
-        const picked = isPinned(source.type) ? rows : selectItems(rows, spec, new Set(), clock())
+
         const count = queueItems(
           r,
           s,
@@ -333,6 +381,9 @@ export function createAutomation({
             ' mục, chọn ' +
             count +
             ' bài mới.' +
+            (!count && spec.media.minComments
+              ? ' Chưa tìm được chủ đề mới cho Page có ít nhất 10 bình luận khác nhau có lượt tim. Studio sẽ kiểm tra ở lượt sau.'
+              : '') +
             (!count && picked.length
               ? ' Kiểm tra bộ lọc chủ đề, hashtag và bài đã nhận của quy trình.'
               : ''),
@@ -410,7 +461,10 @@ export function createAutomation({
     for (const [index, destinations] of groups.entries()) {
       const scheduledAt = byAccount
         ? postQueue.nextAvailable(j.wid, destinations[0].accountId)
-        : edits.scheduledAt || new Date(clock() + spec.delayMinutes * TIME.minute).toISOString()
+        : edits.scheduledAt ||
+          new Date(
+            spec.media.minComments ? dailyPostTime(clock()) : clock() + spec.delayMinutes * TIME.minute,
+          ).toISOString()
       const post = posts.route(
         '/api/posts',
         {
@@ -439,10 +493,18 @@ export function createAutomation({
         ctx = {
           wid: j.wid,
           recipe: item.previewLocal ? { ...spec, aiProvider: 'none' } : spec,
+          runId: j.id,
+          brand: accounts.length === 1 ? accounts[0].name : '',
           pickBackground: () => backgrounds.pick(j.wid, j.recipeId, j.id, spec.media),
           signal,
           replies: (id) => {
             const secrets = repo.secrets(repo.source(j.wid, source.id))
+            if (
+              source.rankedThreads &&
+              source.type !== threadsFeed &&
+              spec.media.commentOrder === 'reactions'
+            )
+              return deps.rankedThreadReplies(item.url, secrets.infominerKey, fetchImpl, signal)
             return platformOf(source.type) === 'threads'
               ? deps.readThreadReplies(id, secrets.accessToken, fetchImpl, signal)
               : deps.readSocialReplies(source, id, secrets, fetchImpl, signal, spec.media.commentOrder)
@@ -496,6 +558,8 @@ export function createAutomation({
             true,
           ),
           mediaUrl,
+          ...(asset.rankedCommentCount ? { rankedCommentCount: asset.rankedCommentCount } : {}),
+          ...(asset.reelStyle ? { reelStyle: asset.reelStyle } : {}),
           ...(asset.backgroundLabel
             ? { backgroundLabel: asset.backgroundLabel, backgroundCredit: asset.backgroundCredit }
             : {}),
@@ -576,6 +640,8 @@ export function createAutomation({
           (spec.media.template !== 'thread_comments' && platformOf(s.type) !== 'facebook')
         )
           fail(400, 'Chọn quy trình dựng video hội thoại hoặc video Facebook.')
+        if (b.locator && (spec.media.minComments || s.type === threadsFeed))
+          fail(400, 'Mẫu này tự chọn bài từ nguồn đã lưu. Để trống liên kết dựng thử.')
         const pid = platformOf(s.type)
         if (b.locator && (isImport(s.type) || !Object.hasOwn(linkPlatforms, pid)))
           fail(400, 'Nguồn này chỉ hỗ trợ dựng thử bài đã thiết lập.')
@@ -587,6 +653,12 @@ export function createAutomation({
     if (action === 'preview-html') return previewPage(wid, b)
     if (action === 'watch') return watch.save(wid, b)
     if (action === 'ai') return ai.save(wid, b, user.id)
+    if (action === 'daily-threads')
+      return tx(db, () => {
+        const installed = installDailyThreads(wid, b, repo, channels, db)
+        pageTopics.seed(wid, b.accountId)
+        return installed
+      })
     if (action === 'recipes') {
       if (b.id && planner.rule(wid, b.id)?.active && b.timing === 'account_slots')
         fail(409, 'Tạm dừng kế hoạch chủ đề trước khi chọn khung giờ tài khoản.')
@@ -597,6 +669,26 @@ export function createAutomation({
     if (action === 'run') return tx(db, () => enqueue(wid, b.id, true))
     return tx(db, () => {
       const j = repo.item(wid, b.id)
+      if (action === 'reel-outro') {
+        const spec = context(j).spec
+        if (
+          j.status !== 'review' ||
+          spec.media.template !== 'thread_comments' ||
+          j.mediaUrl !== b.expectedMediaUrl
+        )
+          fail(409, 'Bản dựng đã đổi. Mở lại kết quả hiện tại.')
+        const src = JSON.parse(j.src),
+          outro = str(b.outro, 'lời kết', LIMIT.titleLength)
+        if (outro === (src.reelOutro ?? spec.media.outro ?? '')) return { id: j.id }
+        db.prepare('INSERT OR IGNORE INTO auto_review_holds VALUES(?)').run(j.id)
+        db.prepare("UPDATE auto_items SET src=?,status='queued',detail=?,updatedAt=? WHERE id=?").run(
+          JSON.stringify({ ...src, reelOutro: outro }),
+          'Đang chờ dựng lại lời kết.',
+          clock(),
+          j.id,
+        )
+        return { id: j.id }
+      }
       if (action === 'retry') {
         const r = repo.recipe(wid, j.recipeId),
           s = repo.source(wid, r.sourceId)
@@ -616,6 +708,8 @@ export function createAutomation({
       choice(b.decision, ['approve', 'reject'], 'duyệt')
       if (j.status === 'scheduled' && b.decision === 'approve') return { id: j.id, postId: j.postId }
       if (j.status !== 'review') fail(409, 'Bài không ở trạng thái chờ duyệt.')
+      if (b.expectedMediaUrl !== undefined && b.expectedMediaUrl !== j.mediaUrl)
+        fail(409, 'Video đã dựng lại. Hãy xem bản mới trước khi duyệt.')
       const planRule = planner.rule(wid, j.recipeId)
       if (planRule?.active && planRule.reviewerId !== user.id)
         fail(403, 'Chủ đề đã chỉ định người duyệt khác.')
@@ -633,6 +727,7 @@ export function createAutomation({
     aiConfigs: ai.list(wid),
     capabilities: await deps.mediaCapabilities(),
     backgrounds: backgrounds.list,
+    reelStudio: { defaults: dailyStyle, endings: reelEndings, tracks: musicTracks },
   })
   return {
     state,

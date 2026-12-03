@@ -4,6 +4,8 @@ import { deviceGuide as d } from '../i18n/deviceGuide'
 import { getFormats } from './automation/model'
 import { guide as g } from '../i18n/guide'
 import { threadReelGuide as reel } from '../i18n/threadReelGuide'
+import { dailyThreads as daily } from '../i18n/dailyThreads'
+
 import { sourceQueueGuide as q } from '../i18n/sourceQueueGuide'
 import { t } from '../i18n/vi'
 import { automationText as m } from '../i18n/automation'
@@ -16,6 +18,7 @@ const selected = ref<{ image: string; alt: string; caption: string } | null>(nul
 const preview = ref<HTMLDialogElement>()
 const enlarged = ref(false)
 let opener: HTMLElement | null = null
+
 async function showImage(step: NonNullable<typeof selected.value>, event: MouseEvent) {
   opener = event.currentTarget as HTMLElement
   selected.value = step
@@ -125,6 +128,7 @@ const emit = defineEmits<{ go: [page: Page, tab?: GuideTab] }>()
         <UiButton @click="emit('go', 'accounts')">{{ reel.accounts }}</UiButton>
         <UiButton @click="emit('go', 'automation', 'sources')">{{ reel.sources }}</UiButton>
         <UiButton @click="emit('go', 'automation', 'recipes')">{{ reel.recipes }}</UiButton>
+        <UiButton v-if="admin" @click="emit('go', 'automation', 'daily')">{{ daily.open }}</UiButton>
         <UiButton @click="emit('go', 'automation', 'backgrounds')">{{ m.backgrounds }}</UiButton>
         <UiButton @click="emit('go', 'automation', 'runs')">{{ reel.runs }}</UiButton>
       </div>

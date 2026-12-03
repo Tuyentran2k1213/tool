@@ -2,6 +2,7 @@ import { fail, str } from '../storage.mjs'
 import { commentLimit } from '../sources/thread-script.mjs'
 import { TIME, LIMIT } from '../policy.mjs'
 import { topicSettings } from './topics.mjs'
+import { musicTracks } from '../../media-worker/reel-style.mjs'
 import { defaultHeight, heights } from '../media-pipeline.mjs'
 import { readVietnameseSrt } from './subtitles.mjs'
 export const POLICY = Object.freeze({
@@ -123,6 +124,10 @@ function normalizeMedia(m) {
     return {
       enabled: true,
       template: m.template,
+      screenMode: choice(m.screenMode || 'cards', ['cards', 'prefer', 'required'], 'ảnh giao diện'),
+      music: choice(m.music || 'off', ['off', 'mix', ...Object.keys(musicTracks)], 'nhạc nền'),
+      memes: m.memes === true,
+      outro: str(m.outro, 'lời kết', LIMIT.titleLength),
       layout: choice(m.layout || 'classic', ['classic', 'white', 'framed'], 'mẫu thẻ'),
       voiceMode: choice(m.voiceMode || 'single', ['single', 'rotate', 'silent'], 'chế độ giọng'),
       stickerId: m.layout === 'framed' ? str(m.stickerId, 'nhãn dán', 64).replace(/^local:/, '') : '',
@@ -135,6 +140,9 @@ function normalizeMedia(m) {
         'số bình luận',
       ),
       commentOrder: choice(m.commentOrder || 'source', ['source', 'reactions'], 'thứ tự bình luận'),
+      ...(m.minComments
+        ? { minComments: choice(m.minComments, [commentLimit.short], 'số bình luận tối thiểu') }
+        : {}),
     }
   const audioMode = choice(
     m.audioMode || 'original',

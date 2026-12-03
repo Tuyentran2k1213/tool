@@ -35,8 +35,10 @@ const form = ref<Omit<Recipe, 'id'>>(
     : defaults,
 )
 const source = computed(() => props.model.sources.find((s) => s.id === form.value.sourceId))
-const ranks = computed<Rank[]>(
-  () => props.model.sourceTypes.find((t) => t.id === source.value?.type)?.ranking || ['latest'],
+const ranks = computed<Rank[]>(() =>
+  source.value?.rankedThreads
+    ? ['latest', 'hot']
+    : props.model.sourceTypes.find((t) => t.id === source.value?.type)?.ranking || ['latest'],
 )
 watch(
   ranks,
@@ -189,6 +191,8 @@ async function save(v: FormValues) {
       :language-ai="usesLanguageAI"
       :youtube="source?.type.startsWith('youtube_')"
       :capabilities="editMedia"
+      :studio-style="model.reelStudio"
+      :threads="source?.type.startsWith('threads_')"
       :backgrounds="model.backgrounds"
       @uploading="uploading = $event"
     />

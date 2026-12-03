@@ -8,6 +8,7 @@ import { isImport, parsePostLink, platformOf, linkPlatforms } from '../sources/c
 import { parseReplies, selectComments } from '../sources/thread-script.mjs'
 import { translateCues } from './ai.mjs'
 import { readVietnameseSrt } from './subtitles.mjs'
+import { chooseMusic } from '../../media-worker/reel-style.mjs'
 
 export async function renderMedia({ ai, ctx, item, source, media, deps, created }) {
   const options = ctx.recipe.media
@@ -63,18 +64,46 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
       if (!background) fail(404, 'Video nền đã bị xóa.')
       const replies = isImport(source.type)
         ? parseReplies(source.settings.comments)
-        : await ctx.replies(item.externalId)
+        : (item.rankedReplies ?? (await ctx.replies(item.externalId)))
       const pid = isImport(source.type)
         ? parsePostLink(source.locator, undefined, true).platform
         : platformOf(source.type)
       const topic = pid === 'youtube' ? item.title : item.body || item.title
-      const rows = selectComments(topic, replies, options.commentCount, options.commentOrder)
+      const rows = selectComments(
+        topic,
+        replies,
+        options.commentCount,
+        options.commentOrder,
+        options.minComments ? 1 : undefined,
+      )
+      if (rows.length < (options.minComments || 0))
+        fail(400, 'Chưa đủ 10 bình luận có lượt tim để dựng Reel.')
       const blocks = [topic, ...rows.map((r) => r.text)]
       const sticker = options.stickerId ? media.get(wid, options.stickerId) : null
       if (options.stickerId && !sticker) fail(404, 'Ảnh nhãn dán đã bị xóa.')
       const outputPath = join(dir, 'thread.mp4'),
         subtitlePath = join(dir, 'thread.srt')
+      const outro = item.reelOutro ?? options.outro ?? '',
+        music = chooseMusic(options.music, ctx.runId)
+      const screenRows = [{ url: item.url, text: topic, screenshotUrl: item.screenshotUrl }, ...rows]
+      const shouldCapture = pid === 'threads' && ['prefer', 'required'].includes(options.screenMode)
+      const screenshots = shouldCapture
+        ? await deps.captureThreadScreens({
+            rows: screenRows,
+            root: item.url,
+            dir,
+            mode: options.screenMode,
+            source,
+            download: deps.downloadPublisherMedia,
+            signal,
+          })
+        : []
       const result = await deps.runCommentReel({
+        screenshots,
+        music,
+        memes: options.memes,
+        outro,
+        brand: ctx.brand,
         sourcePath: background.filename,
         outputPath,
         blocks,
@@ -92,7 +121,15 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
         mediaUrl: await save(outputPath, 'thread.mp4', 'video/mp4'),
         subtitleUrl: await save(subtitlePath, 'thread.srt', 'application/x-subrip'),
         mime: 'video/mp4',
-        transcript: blocks.join('\n'),
+        transcript: [...blocks, ...(outro ? [outro] : [])].join('\n'),
+        reelStyle: {
+          outro,
+          music,
+          screenMode: options.screenMode || 'cards',
+          captured: screenshots.filter(Boolean).length,
+          total: screenRows.length,
+        },
+        rankedCommentCount: options.minComments ? rows.length : undefined,
         backgroundCredit: background.credit,
         backgroundLabel: background.label,
       }

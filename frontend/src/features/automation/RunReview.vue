@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useMutation } from '@tanstack/vue-query'
-import { equal, request, safeUrl, mediaLink, type State } from '../../api'
+import { equal, request, safeUrl, mediaLink, localInput, type State } from '../../api'
+import { dailyThreads } from '../../i18n/dailyThreads'
 import { stamp, ticket, type Draft } from '../planner/model'
 import { p } from '../../i18n/planner'
 import { t, formatName } from '../../i18n/vi'
@@ -21,12 +22,28 @@ const props = defineProps<{
   }>(),
   emit = defineEmits<{ saved: [] }>()
 const edit = ref(props.run.targets?.map((v) => ({ ...v, body: v.body || v.text || '' })) || []),
-  when = ref(''),
+  when = ref(
+    props.run.suggestedAt && !props.proposal && !props.accountSlots
+      ? localInput(new Date(props.run.suggestedAt))
+      : '',
+  ),
   title = ref(props.run.title || ''),
   selected = ref<'' | 'approve' | 'reject' | 'retry'>('')
 const reviewing = computed(
   () => props.run.status === 'review' && !props.readOnly && (!props.run.planned || !!props.proposal),
 )
+const reelStyle = computed(() => props.run.targets?.[0]?.reelStyle)
+const ending = ref(reelStyle.value?.outro || '')
+const dirtyEnding = computed(() => ending.value.trim() !== (reelStyle.value?.outro || ''))
+const renderEnding = useMutation({
+  mutationFn: () =>
+    request('automation/reel-outro', {
+      id: props.run.id,
+      outro: ending.value.trim(),
+      expectedMediaUrl: props.run.mediaUrl,
+    }),
+  onSuccess: () => emit('saved'),
+})
 const retryable = computed(
   () => props.admin && (props.run.status === 'failed' || (reviewing.value && props.run.outdated)),
 )
@@ -41,6 +58,7 @@ const mutation = useMutation({
     if (decision === 'reject') return request('automation/review', { id: props.run.id, decision })
     const at = when.value ? new Date(when.value) : null
     if (at && (!Number.isFinite(+at) || +at <= Date.now())) throw Error(t.needTime)
+    if (dirtyEnding.value) throw Error(dailyThreads.endingChanged)
     if (props.proposal)
       return request('automation/plan-approve', {
         items: [
@@ -59,6 +77,7 @@ const mutation = useMutation({
       id: props.run.id,
       decision,
       title: title.value,
+      expectedMediaUrl: props.run.mediaUrl,
       targets: edit.value.map((v) => ({ accountId: v.accountId, format: v.format, body: v.body })),
       ...(at ? { scheduledAt: at.toISOString() } : {}),
     })
@@ -86,7 +105,27 @@ function send() {
       <p v-if="run.targets?.[0]?.backgroundLabel">
         {{ backgroundsText.chosen }} · {{ run.targets[0].backgroundLabel }}
       </p>
+      <p v-if="run.targets?.[0]?.rankedCommentCount">
+        {{ dailyThreads.count(run.targets[0].rankedCommentCount) }}
+      </p>
+      <p v-if="reelStyle && reelStyle.screenMode !== 'cards'">
+        {{ dailyThreads.captured(reelStyle.captured, reelStyle.total) }}
+      </p>
       <MediaPreview :value="run.mediaUrl" />
+      <template v-if="reviewing && admin && !run.outdated && reelStyle"
+        ><UiField :label="dailyThreads.editEnding">
+          <textarea v-model="ending" maxlength="240" rows="2" />
+        </UiField>
+        <UiButton
+          v-if="dirtyEnding"
+          :disabled="renderEnding.isPending.value"
+          @click="renderEnding.mutate()"
+          >{{ dailyThreads.renderEnding }}</UiButton
+        >
+        <p v-if="renderEnding.error.value" role="alert">
+          {{ renderEnding.error.value.message }}
+        </p></template
+      >
       <a v-if="run.mediaUrl.startsWith('local:')" :href="download(run.mediaUrl)" download>{{
         m.downloadResult
       }}</a>
@@ -151,6 +190,7 @@ function send() {
         ><UiButton
           v-if="reviewing && !run.outdated && (proposal ? proposal.plannedAt : !run.planned)"
           primary
+          :disabled="dirtyEnding || renderEnding.isPending.value"
           @click="selected = 'approve'"
           >{{ m.approveLabel }}</UiButton
         ><UiButton v-if="retryable" @click="selected = 'retry'">{{ m.retry }}</UiButton></template

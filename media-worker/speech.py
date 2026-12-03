@@ -81,10 +81,11 @@ def run(operation):
         # Keep each turn on one real offline preset, including when its text spans pages.
         preferred = ["Trúc Ly", "Thiện Minh", "Thùy Dung", "Quang Sơn", "Ngọc Trân"]
         voices = [PRESET] + [n for n in preferred if n in presets] + [n for n in presets if n not in preferred]
-        if max(speakers) >= len(voices):
-            raise ValueError("Too few distinct offline voice presets")
+        voices = list(dict.fromkeys(voices))
+        if max(speakers) > 0 and len(voices) < 2:
+            raise ValueError("Alternating narration requires two offline voices")
         for i, text in enumerate(texts):
-            wav = engine.infer(text,voice=voices[speakers[i]])
+            wav = engine.infer(text, voice=voices[speakers[i] % len(voices)])
             seconds = len(wav) / engine.sample_rate
             if not 0 < seconds <= 240:
                 raise ValueError("Invalid speech duration")

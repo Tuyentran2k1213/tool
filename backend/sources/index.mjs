@@ -6,6 +6,7 @@ import { nativeApi } from './provider-read.mjs'
 import { LIMIT } from '../policy.mjs'
 import { sourceError } from './network.mjs'
 import { nativeSources } from './native.mjs'
+import { readThreadsFeed, threadsFeed } from './ranked-threads.mjs'
 
 export { providerCatalog, validateSource } from './definitions.mjs'
 export { downloadPublisherMedia } from './network.mjs'
@@ -33,6 +34,7 @@ export async function acquireSource({
     ? (url, options) =>
         fetchImpl(url, { ...options, signal: AbortSignal.any([options.signal, signal]) })
     : fetchImpl
+  if (definition.type === threadsFeed) return readThreadsFeed(definition, secrets, readFeed, signal)
   if (definition.type === 'google_trends') return acquireTrends(definition, readFeed, signal)
   if (definition.type === 'public_html') return crawlPublicPage(definition, { read: readPage, signal })
   if (isPublisherType(definition.type)) return acquirePublisher(definition, secrets, readFeed, signal)
