@@ -24,10 +24,7 @@ test.use({
     ],
   },
 })
-test('two choices enable a daily Reel and reserve approval for the selected Page', async ({
-  studio,
-  page,
-}) => {
+async function setup(studio, page) {
   const api = async (p, data) => {
     const url = studio.origin + '/api/' + p
     const r = data ? await page.request.post(url, { data }) : await page.request.get(url)
@@ -46,14 +43,42 @@ test('two choices enable a daily Reel and reserve approval for the selected Page
     name: 'GTA Việt',
     locator: 'https://example.org/threads.json',
   })
+  return { api, a, src }
+}
+test('two choices enable a daily Reel and reserve approval for the selected Page', async ({
+  studio,
+  page,
+}) => {
+  const { api, a, src } = await setup(studio, page)
   await page.goto(studio.origin + '/#automation/daily-threads')
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Nguồn Threads', { exact: true }).selectOption(src.id)
   await dialog.getByLabel('Facebook Page đích').selectOption(a.id)
+  await dialog.getByText('Nền, giọng và lịch chạy', { exact: true }).click()
+  await dialog.getByLabel('Cách chọn video nền').selectOption('sequence')
+  await dialog.getByLabel('Mẫu video nền').selectOption('park-b')
+  await dialog.getByRole('button', { name: 'Thêm mẫu đang xem' }).click()
+  await dialog.getByLabel('Mẫu video nền').selectOption('park-a')
+  await dialog.getByRole('button', { name: 'Thêm mẫu đang xem' }).click()
+  await dialog.getByLabel('Giọng đọc', { exact: true }).selectOption('random')
+  await dialog.getByLabel('Giọng đọc chủ đề và lời kết').selectOption('Thiện Minh')
+  await dialog.getByLabel('Giọng dùng cho bình luận').selectOption('custom')
+  await expect(dialog.getByRole('button', { name: 'Kích hoạt quy trình' })).toBeDisabled()
+  await dialog.getByRole('checkbox', { name: 'Trúc Ly', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'Hải Đăng', exact: true }).check()
+  await dialog.getByLabel('Giọng muốn nghe thử', { exact: true }).selectOption('Trúc Ly')
+  const audio = await page.request.get(
+    studio.origin + '/api/reel-voices/' + encodeURIComponent('Trúc Ly'),
+  )
+  expect(audio.status()).toBe(200)
+  expect((await audio.body()).length).toBeGreaterThan(1000)
   await dialog.getByRole('button', { name: 'Kích hoạt quy trình' }).click()
   await expect(dialog).toBeHidden()
   const recipe = (await api('automation')).recipes[0]
   expect(recipe.enabled).toBe(true)
+  expect(recipe.media.backgroundPlaylist).toEqual(['park-b', 'park-a'])
+  expect(recipe.media.commentVoices).toEqual(['Trúc Ly', 'Hải Đăng'])
+  expect(recipe.media.narratorVoice).toBe('Thiện Minh')
   expect((await api('automation/daily-threads', { sourceId: src.id, accountId: a.id })).id).toBe(
     recipe.id,
   )
@@ -68,6 +93,7 @@ test('two choices enable a daily Reel and reserve approval for the selected Page
   ).toHaveLength(1)
   const run = state.runs[0]
   expect(run.status, run.detail).toBe('review')
+  expect(run.targets[0].backgroundLabel).toBe('park-b')
   expect(run.title).toContain('Next')
   expect(run.targets[0].rankedCommentCount).toBe(12)
   expect((await api('state')).posts).toHaveLength(0)
@@ -100,4 +126,45 @@ test('two choices enable a daily Reel and reserve approval for the selected Page
   await api('automation/run', { id: recipe.id })
   await studio.tick()
   expect((await api('automation')).runs).toHaveLength(1)
+})
+
+test('one-off builds a single draft, then exposes the existing workflow for editing', async ({
+  studio,
+  page,
+}) => {
+  const { api, a, src } = await setup(studio, page)
+  const invalid = await page.request.post(studio.origin + '/api/automation/daily-threads', {
+    data: {
+      sourceId: src.id,
+      accountId: a.id,
+      style: { voiceMode: 'rotate', commentVoices: ['No such preset'] },
+    },
+  })
+  expect(invalid.status()).toBe(400)
+  await page.goto(studio.origin + '/#automation/daily-threads')
+  const dialog = page.getByRole('dialog')
+  const choose = async () => {
+    await dialog.getByLabel('Nguồn Threads', { exact: true }).selectOption(src.id)
+    await dialog.getByLabel('Facebook Page đích').selectOption(a.id)
+  }
+  await choose()
+  await dialog.getByText('Nền, giọng và lịch chạy', { exact: true }).click()
+  await dialog.getByLabel('Cách chạy quy trình').selectOption('once')
+  await dialog.getByRole('button', { name: 'Chỉ dựng một Reel ngay' }).click()
+  await expect(dialog).toBeHidden()
+  const recipe = (await api('automation')).recipes[0]
+  expect(recipe.enabled).toBe(false)
+  await studio.restart()
+  await studio.tick()
+  expect((await api('automation')).runs[0].status).toBe('review')
+  await studio.tick()
+  studio.advanceTo(recipe.nextAt + 86400000)
+  await studio.tick()
+  expect((await api('automation')).polls).toHaveLength(1)
+  expect((await api('state')).posts).toHaveLength(0)
+  await page.goto(studio.origin + '/#automation/daily-threads')
+  await page.reload()
+  await choose()
+  await dialog.getByRole('button', { name: 'Sửa quy trình đã có' }).click()
+  await expect(dialog.getByLabel('Tên', { exact: true })).toHaveValue(recipe.name)
 })

@@ -142,7 +142,7 @@ export function createRepository(store, channels, media, clock, postQueue, backg
         fail(400, 'Hãy chọn theo dõi nguồn này trong mục Theo dõi trước khi bật quy trình.')
     }
     if (
-      !(describe(s).rankedThreads && spec.rank === 'hot') &&
+      !(describe(s).rankedThreads && ['hot', 'random', 'oldest'].includes(spec.rank)) &&
       !providerCatalog.find((p) => p.id === s.type).ranking.includes(spec.rank)
     )
       fail(400, 'Nguồn chưa hỗ trợ cách xếp hạng này.')

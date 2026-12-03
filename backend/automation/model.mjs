@@ -1,3 +1,4 @@
+import { shuffle } from './rotation.mjs'
 import { fail, str } from '../storage.mjs'
 import { commentLimit } from '../sources/thread-script.mjs'
 import { TIME, LIMIT } from '../policy.mjs'
@@ -97,7 +98,7 @@ export function cleanRecipe(b, channels, wid) {
       'chu kỳ',
     ),
     lookbackHours: integer(b.lookbackHours, POLICY.lookback, 1, POLICY.maxHours, 'tuổi nội dung'),
-    rank: choice(b.rank || 'latest', ['latest', 'hot'], 'xếp hạng'),
+    rank: choice(b.rank || 'latest', ['latest', 'hot', 'oldest', 'random'], 'xếp hạng'),
     itemsPerRun: integer(b.itemsPerRun, 1, 1, POLICY.maxItems, 'số bài'),
     dailyBudget: integer(b.dailyBudget, POLICY.recipeDefault, 0, POLICY.maxCalls, 'hạn mức AI'),
     aiProvider: str(b.aiProvider || 'none', 'AI', 32, true),
@@ -109,13 +110,30 @@ export function cleanRecipe(b, channels, wid) {
     media,
   }
 }
+const presetNameLength = 80
+function selection(value, limit, label) {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || !value.length || value.length > limit)
+    fail(400, 'Kiểm tra danh sách ' + label + '.')
+  const names = value.map((v) => str(v, label, presetNameLength, true))
+  if (new Set(names).size !== names.length) fail(400, 'Danh sách ' + label + ' có mục trùng.')
+  return names
+}
 function backgroundSettings(m) {
-  const mode = choice(m.backgroundMode || 'upload', ['upload', 'fixed', 'shuffle'], 'cách chọn nền')
+  const mode = choice(
+    m.backgroundMode || 'upload',
+    ['upload', 'fixed', 'shuffle', 'sequence'],
+    'cách chọn nền',
+  )
   if (mode === 'upload')
     return { backgroundId: str(m.backgroundId, 'video nền', 64, true).replace(/^local:/, '') }
   return mode === 'fixed'
     ? { backgroundMode: mode, backgroundPreset: str(m.backgroundPreset, 'mẫu nền', 64, true) }
-    : { backgroundMode: mode, backgroundGroup: str(m.backgroundGroup || 'all', 'nhóm nền', 64, true) }
+    : {
+        backgroundMode: mode,
+        backgroundGroup: str(m.backgroundGroup || 'all', 'nhóm nền', 64, true),
+        backgroundPlaylist: selection(m.backgroundPlaylist, 500, 'video nền'),
+      }
 }
 function normalizeMedia(m) {
   if (!m.enabled) return { enabled: false }
@@ -129,7 +147,18 @@ function normalizeMedia(m) {
       memes: m.memes === true,
       outro: str(m.outro, 'lời kết', LIMIT.titleLength),
       layout: choice(m.layout || 'classic', ['classic', 'white', 'framed'], 'mẫu thẻ'),
-      voiceMode: choice(m.voiceMode || 'single', ['single', 'rotate', 'silent'], 'chế độ giọng'),
+      voiceMode: choice(
+        m.voiceMode || 'single',
+        ['single', 'rotate', 'random', 'silent'],
+        'chế độ giọng',
+      ),
+      narratorVoice:
+        m.voiceMode !== 'silent' && m.narratorVoice
+          ? str(m.narratorVoice, 'giọng dẫn', presetNameLength, true)
+          : undefined,
+      commentVoices: ['rotate', 'random'].includes(m.voiceMode)
+        ? selection(m.commentVoices, 128, 'giọng bình luận')
+        : undefined,
       stickerId: m.layout === 'framed' ? str(m.stickerId, 'nhãn dán', 64).replace(/^local:/, '') : '',
       rightsConfirmed: true,
       voice: 'hai_dang',
@@ -198,10 +227,11 @@ export function selectItems(rows, recipe, seen, now) {
     if (recipe.rank === 'hot' && !Number.isFinite(r.score) && !Number.isFinite(r.providerRank)) continue
     eligible.push({ ...r, externalId: String(r.externalId) })
   }
+  if (recipe.rank === 'random') return shuffle(eligible)
   eligible.sort(
     (a, b) =>
       (recipe.rank === 'hot' ? a.providerRank - b.providerRank || b.score - a.score : 0) ||
-      Date.parse(b.publishedAt) - Date.parse(a.publishedAt) ||
+      (recipe.rank === 'oldest' ? 1 : -1) * (Date.parse(a.publishedAt) - Date.parse(b.publishedAt)) ||
       a.externalId.localeCompare(b.externalId),
   )
   return eligible

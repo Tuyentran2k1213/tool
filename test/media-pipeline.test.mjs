@@ -71,13 +71,28 @@ async function fixture(t) {
   return { dir, video, voice, bed }
 }
 test(
-  'comment video loops background and includes measured Hải Đăng narration in vertical MP4',
+  'comment video loops its background and preserves the selected narrator and ordered comment voices',
   { skip: !caps.tts, timeout: 240000 },
   async (t) => {
     const f = await fixture(t),
       dest = join(f.dir, 'comment.mp4')
     const blocks = ['Bạn thích món nào?', 'Mình thích phở. Còn bạn?', 'Bánh mì nóng rất ngon.']
-    const result = await runCommentReel({ sourcePath: f.video, outputPath: dest, blocks, shorts: true })
+    const commentVoices = caps.voices.slice(0, 2),
+      narratorVoice = caps.voices.at(-1)
+    const result = await runCommentReel({
+      sourcePath: f.video,
+      outputPath: dest,
+      blocks,
+      shorts: true,
+      voiceMode: 'rotate',
+      narratorVoice,
+      commentVoices,
+    })
+    assert.deepEqual(result.speakerPlan, [
+      narratorVoice,
+      commentVoices[0],
+      commentVoices[1 % commentVoices.length],
+    ])
     assert.ok(result.duration > 3)
     for (const line of ['Bạn thích món nào?', 'Mình thích phở.', 'Còn bạn?', 'Bánh mì nóng rất ngon.'])
       assert.ok(result.srt.includes(line))

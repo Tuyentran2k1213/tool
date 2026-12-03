@@ -13,7 +13,7 @@ import { createPosts } from './posts.mjs'
 import { createPostQueue } from './post-queue.mjs'
 import { registerWatchHooks } from './automation/watch-hooks.mjs'
 import { createAutomation } from './automation/runtime.mjs'
-import { musicFile } from '../media-worker/reel-style.mjs'
+import { musicFile, voiceSample } from '../media-worker/reel-style.mjs'
 import { mediaAccess, sendAsset } from './media-access.mjs'
 import { createIntake } from './intake.mjs'
 import { setTelegramWebhook } from './telegram-setup.mjs'
@@ -251,6 +251,12 @@ export function createApp({
         ),
       ),
   )
+  app.get('/api/reel-voices/:name', async (req, reply) => {
+    requireUser(req)
+    const file = voiceSample(req.params.name)
+    if (!file) return reply.code(404).send()
+    return reply.type('audio/mpeg').send(createReadStream(file))
+  })
   app.get('/api/reel-music/:track', async (req, reply) => {
     requireUser(req)
     const file = musicFile(req.params.track)

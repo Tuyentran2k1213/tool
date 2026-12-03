@@ -5,7 +5,7 @@ import path from 'node:path'
 import { narration, narrationTimeline } from './comment-timing.mjs'
 import { ass, cuesFor, srt } from './captions.mjs'
 import { mixReelAudio } from './reel-audio.mjs'
-import { reactionBeats } from './reel-style.mjs'
+import { reactionBeats, voiceSample } from './reel-style.mjs'
 import {
   check,
   inputFile,
@@ -58,7 +58,7 @@ async function speech(op, data, cwd, signal) {
     error:
       op === 'asr'
         ? 'ASR cục bộ chưa sẵn sàng hoặc bản ghi vượt giới hạn.'
-        : 'Không tổng hợp được giọng Hải Đăng. Kiểm tra cache đã chuẩn bị và thời lượng câu.',
+        : 'Không tổng hợp được giọng đã chọn. Kiểm tra kho giọng trên worker và thời lượng câu.',
   })
   return JSON.parse(raw)
 }
@@ -67,7 +67,7 @@ export async function mediaCapabilities() {
   const tasks = await Promise.allSettled([
     runProgram('ffmpeg', ['-hide_banner', '-filters'], { timeout: 5000 }),
     runProgram('ffprobe', ['-version'], { timeout: 5000 }),
-    runProgram('python', [speechFile, 'status'], { input: '{}', timeout: 5000 }),
+    runProgram('python', [speechFile, 'status'], { input: '{}', timeout: limits.probeTimeout }),
   ])
   let models = {}
   if (tasks[2].status === 'fulfilled') {
@@ -85,6 +85,8 @@ export async function mediaCapabilities() {
     ffmpeg,
     tts: ffmpeg && models.tts === true,
     asr: ffmpeg && models.asr === true,
+    voices: models.voices || [],
+    voiceSamples: (models.voices || []).filter(voiceSample),
     voice: 'hai_dang',
     voiceLabel: 'Hải Đăng',
     model: 'pnnbao-ump/VieNeu-TTS-v3-Turbo',
@@ -155,14 +157,14 @@ function validateOptions(o) {
     check(o[key] === undefined || typeof o[key] === 'boolean', 'Cờ media không hợp lệ.')
   return mode
 }
-async function ttsTrack(cues, dir, signal, synthesized) {
+async function ttsTrack(cues, dir, signal, synthesized, expectedVoice = 'Hải Đăng') {
   check(cues.length, 'Cần lời Việt theo thời gian hoặc tệp thuyết minh đã thu.')
   const { durations, voice } =
     synthesized ??
     (await speech('tts', { voice: 'hai_dang', texts: cues.map((c) => c.text) }, dir, signal))
   check(
-    voice === 'Hải Đăng' && Array.isArray(durations) && durations.length === cues.length,
-    'Không nhận được đúng preset Hải Đăng.',
+    voice === expectedVoice && Array.isArray(durations) && durations.length === cues.length,
+    'Worker trả về giọng hoặc thời lượng khác với yêu cầu.',
   )
   const branches = [],
     inputs = [],
@@ -391,6 +393,9 @@ export async function runCommentReel({
   shorts = false,
   layout = 'classic',
   voiceMode = 'single',
+  narratorVoice,
+  commentVoices,
+  voiceSeed = '',
   platform = 'Threads',
   metadata = [],
   screenshots = [],
@@ -415,9 +420,13 @@ export async function runCommentReel({
             'tts',
             {
               voice: 'hai_dang',
+              narratorVoice,
+              commentVoices,
+              voiceMode,
+              voiceSeed,
               texts: phrases.map((p) => p.text),
               speakers: phrases.map((p) =>
-                voiceMode === 'rotate' && p.block < discussion.length ? p.block : 0,
+                ['rotate', 'random'].includes(voiceMode) && p.block < discussion.length ? p.block : 0,
               ),
             },
             dir,
@@ -439,7 +448,7 @@ export async function runCommentReel({
         : 'Video vượt 15 phút. Hãy giảm số bình luận.',
     )
     const voice = synthesized
-        ? ['-i', await ttsTrack(cues, dir, abort, synthesized)]
+        ? ['-i', await ttsTrack(cues, dir, abort, synthesized, narratorVoice)]
         : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono'],
       out = path.join(dir, 'reel.mp4')
     const beats = (memes ? reactionBeats(discussion) : []).map((effect) => ({
@@ -554,7 +563,7 @@ export async function runCommentReel({
     )
     abort.throwIfAborted()
     await copyFile(out, dest, constants.COPYFILE_EXCL)
-    return { duration: final.duration, srt: srt(cues) }
+    return { duration: final.duration, srt: srt(cues), speakerPlan: synthesized?.speakerPlan || [] }
   })
 }
 export async function transcribeMedia({ sourcePath, language, signal }) {

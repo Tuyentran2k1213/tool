@@ -926,6 +926,17 @@ test('native top chart ordering takes priority even without a numeric engagement
     selectItems(rows, { rank: 'hot', lookbackHours: 1 }, new Set(), stamp).map((r) => r.externalId),
     ['first', 'second'],
   )
+  const chronological = [
+    ...rows,
+    { externalId: 'earlier', publishedAt: new Date(stamp - 1000).toISOString() },
+  ]
+  const ordered = (rank) =>
+    selectItems(chronological, { rank, lookbackHours: 1 }, new Set(['second']), stamp).map(
+      (r) => r.externalId,
+    )
+  assert.deepEqual(ordered('oldest'), ['earlier', 'first'])
+  assert.deepEqual(ordered('latest'), ['first', 'earlier'])
+  assert.deepEqual(ordered('random').sort(), ['earlier', 'first'])
 })
 
 test('reconfigured identity pauses source use until the admin binds the recipe again', async (t) => {

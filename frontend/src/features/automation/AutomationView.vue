@@ -361,6 +361,7 @@ const usesSlots = (id: string) =>
   </template>
   <UiDialog v-if="modal" :title="title" @close="modal = null"
     ><DailyThreads
+      @edit="(recipe) => (modal = { kind: 'recipe', recipe })"
       v-if="modal.kind === 'daily' && admin"
       :model="data"
       :state="state"

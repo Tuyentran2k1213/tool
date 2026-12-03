@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto'
+import { shuffle } from './rotation.mjs'
 import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fail, tx } from '../storage.mjs'
@@ -41,14 +41,6 @@ function readPack(root) {
     return [{ id, group, label, source, author, license, licenseUrl, duration, size, filename }]
   })
 }
-function shuffle(ids, last) {
-  for (let i = ids.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1)
-    ;[ids[i], ids[j]] = [ids[j], ids[i]]
-  }
-  if (ids.length > 1 && ids.at(-1) === last) [ids[0], ids[ids.length - 1]] = [ids.at(-1), ids[0]]
-  return ids
-}
 export function withBackgroundCredit(body, credit) {
   if (!credit || body.split('\n').includes(credit)) return body
   return body.trimEnd() + '\n\n' + credit
@@ -68,37 +60,52 @@ export function createBackgroundLibrary(db, root) {
       const preset = files.get(options.backgroundPreset)
       return preset ? [preset] : []
     }
-    return entries.filter(
+    const group = entries.filter(
       (e) => options.backgroundGroup === anyGroup || e.group === options.backgroundGroup,
     )
+    if (!options.backgroundPlaylist) return group
+    const members = new Map(group.map((entry) => [entry.id, entry]))
+    return options.backgroundPlaylist.map((id) => {
+      const entry = members.get(id)
+      if (!entry) fail(400, 'Có video đã rời kho hoặc nằm ngoài nhóm nền đã chọn.')
+      return entry
+    })
   }
   function validate(options) {
-    if (!candidates(options).length)
+    const pool = candidates(options)
+    if (!pool.length)
       fail(400, 'Kho nền chưa có mẫu phù hợp. Hãy chọn nhóm khác hoặc tải nền từ máy.')
+    return pool
   }
   function pick(wid, recipeId, itemId, options) {
-    validate(options)
+    const pool = validate(options)
     const fixed = options.backgroundMode === 'fixed'
-    const bucket = fixed ? 'fixed:' + options.backgroundPreset : options.backgroundGroup
+    const group = options.backgroundGroup
+    const bucket = fixed
+      ? 'fixed:' + options.backgroundPreset
+      : options.backgroundMode === 'shuffle' && !options.backgroundPlaylist
+        ? group
+        : JSON.stringify([options.backgroundMode, group, options.backgroundPlaylist || []])
     const row = tx(db, () => {
       const old = db
         .prepare(
           'SELECT bucket,presetId FROM reel_background_picks WHERE wid=? AND recipeId=? AND itemId=?',
         )
         .get(wid, recipeId, itemId)
-      if (old?.bucket === bucket && files.has(old.presetId)) return files.get(old.presetId)
+      if (old?.bucket === bucket && pool.some((entry) => entry.id === old.presetId)) return files.get(old.presetId)
       let chosen
       if (fixed) chosen = files.get(options.backgroundPreset)
       else {
-        const ids = candidates(options)
-          .map((v) => v.id)
-          .sort()
+        const ids = pool.map((v) => v.id)
+        if (!options.backgroundPlaylist) ids.sort()
         const members = JSON.stringify(ids)
         const deck = db
           .prepare('SELECT * FROM reel_background_decks WHERE wid=? AND recipeId=? AND bucket=?')
           .get(wid, recipeId, bucket)
         let remaining = deck?.members === members ? JSON.parse(deck.remaining) : []
-        if (!remaining.length) remaining = shuffle(ids, deck?.lastId)
+        if (!remaining.length)
+          remaining =
+            options.backgroundMode === 'sequence' ? [...ids].reverse() : shuffle(ids, deck?.lastId)
         const presetId = remaining.pop()
         db.prepare('INSERT OR REPLACE INTO reel_background_decks VALUES(?,?,?,?,?,?)').run(
           wid,

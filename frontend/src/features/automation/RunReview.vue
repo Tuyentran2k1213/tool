@@ -111,6 +111,9 @@ function send() {
       <p v-if="reelStyle && reelStyle.screenMode !== 'cards'">
         {{ dailyThreads.captured(reelStyle.captured, reelStyle.total) }}
       </p>
+      <p v-if="reelStyle?.speakerPlan?.length">
+        {{ dailyThreads.heard }} · {{ reelStyle.speakerPlan.join(' → ') }}
+      </p>
       <MediaPreview :value="run.mediaUrl" />
       <template v-if="reviewing && admin && !run.outdated && reelStyle"
         ><UiField :label="dailyThreads.editEnding">

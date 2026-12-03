@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { Field } from 'vee-validate'
 import { z } from 'zod'
 import { t } from '../../i18n/vi'
+import { dailyThreads as d } from '../../i18n/dailyThreads'
 import { automationText as m } from '../../i18n/automation'
 import { request, type State } from '../../api'
 import SaveForm from '../../settings/SaveForm.vue'
@@ -37,7 +38,7 @@ const form = ref<Omit<Recipe, 'id'>>(
 const source = computed(() => props.model.sources.find((s) => s.id === form.value.sourceId))
 const ranks = computed<Rank[]>(() =>
   source.value?.rankedThreads
-    ? ['latest', 'hot']
+    ? ['latest', 'hot', 'oldest', 'random']
     : props.model.sourceTypes.find((t) => t.id === source.value?.type)?.ranking || ['latest'],
 )
 watch(
@@ -83,6 +84,13 @@ async function save(v: FormValues) {
     const { originalId, stemId, audioMode, originalFor, rightsConfirmed, vietnameseSrt } =
       form.value.media
     if (!rightsConfirmed) throw Error(m.confirmRights)
+    const settings = form.value.media
+    if (
+      settings.template === 'thread_comments' &&
+      ['random', 'rotate'].includes(settings.voiceMode || '') &&
+      settings.commentVoices?.length === 0
+    )
+      throw Error(d.selectOne)
     if (
       form.value.media.template !== 'thread_comments' &&
       (originalId || vietnameseSrt || (audioMode === 'stem' && stemId)) &&

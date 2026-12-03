@@ -2,8 +2,8 @@
 import { ref, watch } from 'vue'
 import { automationText as m } from '../../i18n/automation'
 import { vd } from '../../i18n/videoDownload'
-import { backgroundsText as b } from '../../i18n/backgrounds'
-import BackgroundShelf from './BackgroundShelf.vue'
+import ReelBackgroundControls from './ReelBackgroundControls.vue'
+import ReelVoiceControls from './ReelVoiceControls.vue'
 import UiField from '../../shared/UiField.vue'
 import MediaUpload from './MediaUpload.vue'
 import ReelStyleControls from './ReelStyleControls.vue'
@@ -82,13 +82,6 @@ function region(mode: string) {
               </option>
             </select></UiField
           >
-          <UiField :label="m.voices"
-            ><select v-model="media.voiceMode">
-              <option value="silent">{{ m.silent }}</option>
-              <option value="rotate">{{ m.rotate }}</option>
-              <option value="single">{{ m.single }}</option>
-            </select></UiField
-          >
         </div>
         <MediaUpload
           v-if="media.layout === 'framed'"
@@ -97,31 +90,19 @@ function region(mode: string) {
           accept="image/png,image/jpeg,image/webp"
           @busy="(v) => busy('sticker', v)"
         />
-        <UiField :label="b.method">
-          <select
-            :value="media.backgroundMode || 'upload'"
-            @change="
-              media.backgroundMode = ($event.target as HTMLSelectElement)
-                .value as MediaSettings['backgroundMode']
-            "
-          >
-            <option value="upload">{{ b.upload }}</option>
-            <option value="fixed" :disabled="!backgrounds?.length">{{ b.fixed }}</option>
-            <option value="shuffle" :disabled="!backgrounds?.length">{{ b.shuffle }}</option>
-          </select>
-        </UiField>
-        <template v-if="media.backgroundMode && media.backgroundMode !== 'upload'">
-          <p v-if="media.backgroundMode === 'shuffle'" class="hint">{{ b.shuffleHelp }}</p>
-          <BackgroundShelf
-            :items="backgrounds || []"
-            v-model:group="media.backgroundGroup"
-            v-model:selected="media.backgroundPreset"
-            compact
-          />
-          <p class="hint">{{ b.credit }}</p>
-        </template>
+        <ReelVoiceControls
+          :settings="media"
+          :caps="capabilities"
+          @change="Object.assign(media, $event)"
+        />
+        <ReelBackgroundControls
+          :settings="media"
+          :items="backgrounds || []"
+          upload
+          @change="Object.assign(media, $event)"
+        />
         <MediaUpload
-          v-else
+          v-if="!media.backgroundMode || media.backgroundMode === 'upload'"
           v-model="media.backgroundId"
           :label="m.background"
           accept="video/*"

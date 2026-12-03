@@ -1,6 +1,6 @@
 import type { Id, State, Values } from '../../api'
 import { formatName } from '../../i18n/vi'
-export type Rank = 'latest' | 'hot'
+export type Rank = 'latest' | 'hot' | 'oldest' | 'random'
 export type Frequency = 'daily' | 'interval' | 'watch'
 export type TargetMode = 'api' | 'manual'
 export interface SourceType {
@@ -67,6 +67,14 @@ export interface BackgroundPreset {
   duration: number
 }
 export interface ReelStyle {
+  backgroundMode?: 'upload' | 'fixed' | 'shuffle' | 'sequence'
+  backgroundPreset?: string
+  backgroundGroup?: string
+  backgroundPlaylist?: string[]
+  voiceMode?: 'rotate' | 'single' | 'silent' | 'random'
+  narratorVoice?: string
+  commentVoices?: string[]
+  commentCount?: number
   screenMode?: 'cards' | 'prefer' | 'required'
   music?: string
   memes?: boolean
@@ -78,19 +86,14 @@ export interface StyleCatalog {
   tracks: Record<string, string>
 }
 export interface MediaSettings extends ReelStyle {
-  backgroundMode?: 'upload' | 'fixed' | 'shuffle'
-  backgroundPreset?: string
-  backgroundGroup?: string
   template?: 'original' | 'thread_comments'
   layout?: 'white' | 'framed' | 'classic'
-  voiceMode?: 'rotate' | 'single' | 'silent'
   captionMode?: 'vietnamese' | 'original'
   captionsOnly?: boolean
   youtubeHeight?: number
   vietnameseSrt?: string
   stickerId?: string
   minComments?: number
-  commentCount?: number
   commentOrder?: 'source' | 'reactions'
   backgroundId?: string
   enabled: boolean
@@ -128,7 +131,14 @@ export interface Recipe {
   lastDetail?: string
 }
 export interface Output {
-  reelStyle?: { outro: string; music: string; screenMode: string; captured: number; total: number }
+  reelStyle?: {
+    outro: string
+    music: string
+    screenMode: string
+    captured: number
+    total: number
+    speakerPlan?: string[]
+  }
   rankedCommentCount?: number
   backgroundLabel?: string
   scheduledAt?: string
@@ -178,7 +188,13 @@ export interface AutomationState {
   sourceTypes: SourceType[]
   aiProviders: Provider[]
   aiConfigs: ProviderConfig[]
-  capabilities: { ffmpeg: boolean; asr: boolean; tts: boolean }
+  capabilities: {
+    ffmpeg: boolean
+    asr: boolean
+    tts: boolean
+    voices?: string[]
+    voiceSamples?: string[]
+  }
 }
 export const emptyAutomation: AutomationState = {
   polls: [],

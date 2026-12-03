@@ -28,7 +28,8 @@ export const automationText = {
   codexEngine: 'Tự động · Codex CLI trên máy (gửi văn bản đến OpenAI)',
   agentSetup:
     'Trên máy đã ghép, mở terminal trong thư mục chứa kenh-agent và device.json. Chạy lệnh bên dưới ở cửa sổ riêng trong khi dùng quy trình. Tham số model phải trùng tên model bạn đã tải và mở.',
-  agentDesc: 'Tác vụ văn bản được gửi tới máy đã ghép trong workspace. Studio đếm lượt yêu cầu; mức sử dụng thuê bao do ứng dụng trên máy báo.',
+  agentDesc:
+    'Tác vụ văn bản được gửi tới máy đã ghép trong workspace. Studio đếm lượt yêu cầu; mức sử dụng thuê bao do ứng dụng trên máy báo.',
   workerMissing: 'Worker chưa sẵn sàng với cấu hình này.',
   workerReady: 'Worker đã kết nối với đúng model.',
   openAiGuide: 'Hướng dẫn chạy không AI và dùng máy agent',
@@ -75,7 +76,7 @@ export const automationText = {
   classic: 'Phụ đề trên nền mờ',
   voices: 'Giọng đọc',
   rotate: 'Đổi giọng theo từng bình luận',
-  single: 'Một giọng Hải Đăng',
+  single: 'Một giọng cho cả Reel',
   sticker: 'Nhãn dán riêng (để trống để dùng mèo minh họa)',
   businessId: 'Business ID của chủ video TikTok (để đọc bình luận)',
   tryVideo: 'Dựng thử để duyệt',
@@ -218,6 +219,8 @@ export const automationText = {
   disabledLabel: 'Tạm dừng',
   rank: 'Cách chọn bài',
   latest: 'Mới nhất',
+  oldest: 'Cũ nhất trong khoảng thời gian đã chọn',
+  random: 'Ngẫu nhiên trong các bài đủ điều kiện',
   hot: 'Nổi bật',
   items: 'Số mục cho mỗi lượt',
   budget: 'Giới hạn lượt gọi AI mỗi ngày của quy trình',

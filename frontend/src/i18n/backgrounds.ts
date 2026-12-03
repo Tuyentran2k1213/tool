@@ -12,6 +12,16 @@ export const backgroundsText = {
   more: 'Xem thêm mẫu',
   source: 'Video gốc',
   empty: 'Máy chủ chưa cài bộ video nền. Bạn vẫn có thể tải nền từ máy.',
+  sequence: 'Theo thứ tự, hết danh sách thì quay lại đầu',
+  sequenceHelp:
+    'Mỗi Reel lấy một nền. Danh sách riêng chạy từ trên xuống; dùng cả nhóm thì chạy theo mã mẫu.',
+  playlist: 'Danh sách nền cho quy trình',
+  entireGroup: 'Đang dùng toàn bộ nhóm. Để tự chọn, xem một mẫu rồi thêm vào danh sách.',
+  add: 'Thêm mẫu đang xem',
+  remove: 'Bỏ',
+  up: 'Lên',
+  down: 'Xuống',
+  reset: 'Dùng toàn bộ nhóm',
   shuffleHelp:
     'Mỗi bài nhận một nền. Studio dùng hết nhóm đã chọn rồi mới xáo lại. Dựng lại cùng lượt giữ nguyên mẫu.',
   credit: 'Với nền yêu cầu ghi công, Studio thêm tác giả, nguồn và giấy phép vào mô tả của Reel.',

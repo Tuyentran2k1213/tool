@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+export function voiceSample(name) {
+  const id = createHash('sha256').update(name).digest('hex')
+  const file = fileURLToPath(new URL('./voice-samples/' + id + '.mp3', import.meta.url))
+  return existsSync(file) ? file : undefined
+}
 export const musicTracks = { keys: 'Phím ấm', guitar: 'Hiên chiều', clouds: 'Mây trôi' }
 export const reelEndings = [
   'Còn bạn, bạn nghĩ sao? Kể mình nghe ở phần bình luận nhé.',

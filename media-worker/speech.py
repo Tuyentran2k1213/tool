@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import random
 from pathlib import Path
 import sys
 
@@ -21,6 +22,50 @@ def voice_engine():
     if PRESET not in {key for _, key in tts.list_preset_voices()}:
         raise RuntimeError("Exact preset Hai Dang is missing")
     return tts
+
+
+def cached_voice_names():
+    # Read the installed engine's preset metadata without loading the synthesis model on a status request.
+    package = importlib.util.find_spec("vieneu")
+    if not package or not package.submodule_search_locations:
+        return []
+    paths = [Path(next(iter(package.submodule_search_locations))) / "assets" / "voices_v3_turbo.json"]
+    model = CACHE / "hf" / "hub" / ("models--" + MODEL.replace("/", "--"))
+    ref = model / "refs" / "main"
+    if ref.is_file():
+        paths.append(model / "snapshots" / ref.read_text().strip() / "voices_v3_turbo.json")
+    names = {}
+    for path in paths:
+        if path.is_file():
+            for name, preset in json.loads(path.read_text(encoding="utf-8")).get("presets", {}).items():
+                if preset.get("speaker_emb") is not None:
+                    names[name] = True
+    return list(names)
+
+
+def speaker_plan(available, data, last):
+    narrator = data.get("narratorVoice") or PRESET
+    selected = data.get("commentVoices")
+    if narrator not in available:
+        raise ValueError("Narrator is unavailable")
+    if selected is None:
+        preferred = ["Trúc Ly", "Thiện Minh", "Thùy Dung", "Quang Sơn", "Ngọc Trân"]
+        selected = list(dict.fromkeys(v for v in preferred + available if v != narrator and v in available))
+        selected.append(narrator)
+        if last and len(selected) < 2:
+            raise ValueError("Alternating narration requires two offline voices")
+    elif not isinstance(selected, list) or not selected or any(v not in available for v in selected) or len(set(selected)) != len(selected):
+        raise ValueError("Selected comment voices are unavailable")
+    plan = [narrator]
+    rng = random.Random(data.get("voiceSeed") or "")
+    while len(plan) <= last:
+        cycle = selected.copy()
+        if data.get("voiceMode") == "random":
+            rng.shuffle(cycle)
+            if len(cycle) > 1 and cycle[0] == plan[-1]:
+                cycle[0], cycle[1] = cycle[1], cycle[0]
+        plan.extend(cycle)
+    return plan[:last+1]
 
 
 def recognition_engine(offline):
@@ -63,7 +108,8 @@ def run(operation):
         raise ValueError("Request too large")
     data = json.loads(raw or b"{}")
     if operation == "status":
-        return {"tts": ready("tts"), "asr": ready("asr")}
+        tts = ready("tts")
+        return {"tts": tts, "asr": ready("asr"), "voices": cached_voice_names() if tts else []}
     if operation == "tts":
         if not ready("tts") or data.get("voice") != "hai_dang":
             raise ValueError("Prepare the exact voice first")
@@ -77,21 +123,15 @@ def run(operation):
         speakers = data.get("speakers", [0] * len(texts))
         if len(speakers) != len(texts) or any(type(n) is not int or n < 0 or n > 20 for n in speakers):
             raise ValueError("Invalid speaker indices")
-        presets = [key for _, key in engine.list_preset_voices() if key != PRESET]
-        # Keep each turn on one real offline preset, including when its text spans pages.
-        preferred = ["Trúc Ly", "Thiện Minh", "Thùy Dung", "Quang Sơn", "Ngọc Trân"]
-        voices = [PRESET] + [n for n in preferred if n in presets] + [n for n in presets if n not in preferred]
-        voices = list(dict.fromkeys(voices))
-        if max(speakers) > 0 and len(voices) < 2:
-            raise ValueError("Alternating narration requires two offline voices")
+        voices = speaker_plan([key for _, key in engine.list_preset_voices()], data, max(speakers))
         for i, text in enumerate(texts):
-            wav = engine.infer(text, voice=voices[speakers[i] % len(voices)])
+            wav = engine.infer(text, voice=voices[speakers[i]])
             seconds = len(wav) / engine.sample_rate
             if not 0 < seconds <= 240:
                 raise ValueError("Invalid speech duration")
             engine.save(wav, f"cue-{i}.wav")
             durations.append(seconds)
-        return {"durations": durations, "voice": PRESET}
+        return {"durations": durations, "voice": voices[0], "speakerPlan": voices}
     if operation == "asr":
         if not ready("asr"):
             raise ValueError("Prepare faster-whisper first")

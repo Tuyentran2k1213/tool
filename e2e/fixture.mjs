@@ -95,10 +95,19 @@ export const test = base.extend({
                     ),
                   }),
                 }),
-              mediaCapabilities: async () => ({ ffmpeg: true, tts: true, asr: false }),
+              mediaCapabilities: async () => ({
+                ffmpeg: true,
+                tts: true,
+                asr: false,
+                voices: ['Hải Đăng', 'Trúc Ly', 'Thiện Minh'],
+                voiceSamples: ['Hải Đăng', 'Trúc Ly', 'Thiện Minh'],
+              }),
               captureThreadScreens: async ({ rows }) => rows.map(() => null),
               runCommentReel: async (job) => {
-                expect(job.voiceMode).toBe('rotate')
+                if (job.voiceMode === 'random') {
+                  expect(job.narratorVoice).toBe('Thiện Minh')
+                  expect(job.commentVoices).toEqual(['Trúc Ly', 'Hải Đăng'])
+                } else expect(job.voiceMode).toBe('rotate')
                 expect(job.blocks.slice(1)).toEqual(
                   dailyFeed.items[1].replies
                     .slice(0, 12)

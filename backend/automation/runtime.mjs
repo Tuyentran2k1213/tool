@@ -324,7 +324,7 @@ export function createAutomation({
       }
       source.settings = {
         ...source.settings,
-        order: preview?.locator ? 'latest' : spec.rank,
+        order: !preview?.locator && spec.rank === 'hot' ? 'hot' : 'latest',
         windowDays: Math.min(
           source.settings.windowDays ?? Infinity,
           Math.ceil(spec.lookbackHours / HOURS_PER_DAY),
@@ -615,6 +615,19 @@ export function createAutomation({
       })(),
     ])
   }
+  function withVoiceSelection(settings, save) {
+    if (settings?.enabled === false || settings?.voiceMode === 'silent') return save()
+    const picked = ['rotate', 'random'].includes(settings?.voiceMode || 'rotate')
+      ? settings?.commentVoices
+      : undefined
+    if (!settings?.narratorVoice && picked === undefined) return save()
+    return Promise.resolve(deps.mediaCapabilities()).then(({ voices = [] }) => {
+      if (picked !== undefined && !Array.isArray(picked)) fail(400, 'Danh sách giọng không hợp lệ.')
+      if ([settings.narratorVoice, ...(picked || [])].filter(Boolean).some((v) => !voices.includes(v)))
+        fail(400, 'Một giọng đã chọn hiện không có trên worker. Hãy kiểm tra lại danh sách giọng.')
+      return save()
+    })
+  }
   function command(action, b, user) {
     const wid = user.workspaceId
     if (!['review', 'plan-approve'].includes(action)) requireAdmin(user)
@@ -654,17 +667,22 @@ export function createAutomation({
     if (action === 'watch') return watch.save(wid, b)
     if (action === 'ai') return ai.save(wid, b, user.id)
     if (action === 'daily-threads')
-      return tx(db, () => {
-        const installed = installDailyThreads(wid, b, repo, channels, db)
-        pageTopics.seed(wid, b.accountId)
-        return installed
-      })
+      return withVoiceSelection(b.style, () =>
+        tx(db, () => {
+          if (b.runMode !== undefined && !['once', 'daily'].includes(b.runMode))
+            fail(400, 'Chế độ chạy không hợp lệ.')
+          const installed = installDailyThreads(wid, b, repo, channels, db)
+          pageTopics.seed(wid, b.accountId)
+          if (b.runMode === 'once' && !installed.existing) enqueue(wid, installed.id, true)
+          return installed
+        }),
+      )
     if (action === 'recipes') {
       if (b.id && planner.rule(wid, b.id)?.active && b.timing === 'account_slots')
         fail(409, 'Tạm dừng kế hoạch chủ đề trước khi chọn khung giờ tài khoản.')
       if (b.id && planner.rule(wid, b.id)?.active && b.approval === 'auto')
         fail(409, 'Tạm dừng chủ đề trong Kế hoạch trước khi bật tự đăng.')
-      return repo.saveRecipe(wid, b)
+      return withVoiceSelection(b.media, () => repo.saveRecipe(wid, b))
     }
     if (action === 'run') return tx(db, () => enqueue(wid, b.id, true))
     return tx(db, () => {

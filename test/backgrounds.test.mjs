@@ -60,6 +60,26 @@ test('background rotation persists per recipe and workspace, includes each membe
     withBackgroundCredit(withBackgroundCredit('caption', first.credit), first.credit),
     'caption\n\n' + first.credit,
   )
+  const seq = {
+    backgroundMode: 'sequence',
+    backgroundGroup: 'parkour',
+    backgroundPlaylist: ['park-c', 'park-a'],
+  }
+  const next = (item) => lib.pick('workspace', 'ordered', item, seq).id
+  assert.equal(next('one'), 'park-c')
+  lib = createBackgroundLibrary(db, root)
+  assert.equal(next('one'), 'park-c')
+  assert.equal(next('two'), 'park-a')
+  assert.equal(next('three'), 'park-c')
+  assert.throws(() => lib.validate({ ...seq, backgroundPlaylist: ['waves'] }))
+  assert.deepEqual(
+    new Set(
+      ['a', 'b'].map(
+        (k) => lib.pick('workspace', 'shuffled-list', k, { ...seq, backgroundMode: 'shuffle' }).id,
+      ),
+    ),
+    new Set(seq.backgroundPlaylist),
+  )
   const fixed = lib.pick('workspace', 'recipe', '0', {
     backgroundMode: 'fixed',
     backgroundPreset: 'waves',
