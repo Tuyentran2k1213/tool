@@ -1,10 +1,11 @@
 import { test as base, expect } from '@playwright/test'
 import { createServer } from 'node:net'
-import { mkdtemp, rm, access } from 'node:fs/promises'
+import { mkdtemp, rm, access, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { createApp } from '../backend/app.mjs'
+import { runProgram } from '../media-worker/runtime.mjs'
 
 async function reservePort() {
   const probe = createServer()
@@ -16,13 +17,48 @@ async function reservePort() {
 
 export const test = base.extend({
   publisherRows: [null, { option: true }],
-  studio: async ({ browserName, publisherRows }, use) => {
+  presetPack: [false, { option: true }],
+  studio: async ({ browserName, publisherRows, presetPack }, use) => {
     expect(browserName).toBe('chromium')
     await access(new URL('../frontend/dist/index.html', import.meta.url))
     const port = await reservePort()
     const origin = 'http://127.0.0.1:' + port
     const dir = await mkdtemp(join(tmpdir(), 'kenh-regression-'))
     const secret = randomBytes(32).toString('hex')
+    if (presetPack) {
+      const pack = join(dir, 'reel-backgrounds')
+      await mkdir(pack)
+      const video = await readFile(
+        new URL('../frontend/public/guide/threads-background.mp4', import.meta.url),
+      )
+      const presets = ['park-a', 'park-b'].map((id) => ({
+        id,
+        group: 'parkour',
+        label: id,
+        author: 'Studio QA',
+        source: 'https://example.org/source',
+        license: 'CC BY 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+        size: video.length,
+        duration: 3,
+      }))
+      await Promise.all(presets.map((p) => writeFile(join(pack, p.id + '.mp4'), video)))
+      await runProgram('ffmpeg', [
+        '-v',
+        'error',
+        '-i',
+        join(pack, 'park-a.mp4'),
+        '-frames:v',
+        '1',
+        '-vf',
+        'scale=90:160',
+        '-threads',
+        '1',
+        join(pack, 'park-a.jpg'),
+      ])
+      await writeFile(join(pack, 'park-b.jpg'), await readFile(join(pack, 'park-a.jpg')))
+      await writeFile(join(pack, 'catalog.json'), JSON.stringify(presets))
+    }
     const outbound = []
     const options = {
       secret,

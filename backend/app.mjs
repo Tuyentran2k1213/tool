@@ -70,6 +70,7 @@ export function createApp({
   const posts = createPosts(db, channels, delivery, media)
   const postQueue = createPostQueue(db, posts, clock)
   const automation = createAutomation({
+    dir,
     postQueue,
     store,
     channels,
@@ -228,6 +229,14 @@ export function createApp({
     automation.planner.detail(requireUser(req).workspaceId, req.params.id),
   )
   app.get('/api/planner', async (req) => automation.planner.state(requireUser(req).workspaceId))
+  app.get('/api/backgrounds/:id/poster', async (req, reply) => {
+    requireUser(req)
+    return sendAsset(automation.backgrounds.file(req.params.id, true), req, reply)
+  })
+  app.get('/api/backgrounds/:id', async (req, reply) => {
+    requireUser(req)
+    return sendAsset(automation.backgrounds.file(req.params.id), req, reply)
+  })
   app.get('/api/automation/video-imports', async (req) =>
     automation.videos.list(requireUser(req).workspaceId),
   )

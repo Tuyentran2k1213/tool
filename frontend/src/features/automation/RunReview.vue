@@ -7,6 +7,7 @@ import { p } from '../../i18n/planner'
 import { t, formatName } from '../../i18n/vi'
 import { automationText as m } from '../../i18n/automation'
 import MediaPreview from './MediaPreview.vue'
+import { backgroundsText } from '../../i18n/backgrounds'
 import UiButton from '../../shared/UiButton.vue'
 import UiField from '../../shared/UiField.vue'
 import { dateOrBlank, type Run } from './model'
@@ -82,6 +83,9 @@ function send() {
     <p v-if="run.detail || run.error" class="notice">{{ run.detail || run.error }}</p>
     <div v-if="run.mediaUrl" class="stack">
       <h3>{{ m.reviewMedia }}</h3>
+      <p v-if="run.targets?.[0]?.backgroundLabel">
+        {{ backgroundsText.chosen }} · {{ run.targets[0].backgroundLabel }}
+      </p>
       <MediaPreview :value="run.mediaUrl" />
       <a v-if="run.mediaUrl.startsWith('local:')" :href="download(run.mediaUrl)" download>{{
         m.downloadResult

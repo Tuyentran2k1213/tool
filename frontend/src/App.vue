@@ -3,7 +3,7 @@ import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { t } from './i18n/vi'
 import { equal, type Post } from './api'
 import { useStudio } from './composables/useStudio'
-import { pages, contentPages, type Page } from './shared/view'
+import { backgroundHash, type GuideTab, pages, contentPages, type Page } from './shared/view'
 import AuthScreen from './features/auth/AuthScreen.vue'
 import NavigationRail from './shared/NavigationRail.vue'
 import GuideView from './features/GuideView.vue'
@@ -36,7 +36,7 @@ function historyVideoDone() {
   history.replaceState(null, '', '#automation')
 }
 function readPage() {
-  if (incomingVideo.value) return 'automation'
+  if (incomingVideo.value || location.hash === backgroundHash) return 'automation'
   const hash = location.hash.slice(1) as Page
   return pages.includes(hash) ? hash : 'calendar'
 }
@@ -73,15 +73,20 @@ watch(
     current.value = undefined
   },
 )
-const automationTab = ref<'recipes' | 'sources' | 'runs'>('recipes')
-function navigate(p: Page, tab: 'recipes' | 'sources' | 'runs' = 'recipes') {
+const automationTab = ref<GuideTab>(location.hash === backgroundHash ? 'backgrounds' : 'recipes')
+function navigate(p: Page, tab: GuideTab = 'recipes') {
   incomingVideo.value = ''
   automationTab.value = tab
   operationsFilter.value = { status: '', accountId: '' }
   page.value = p
   menu.value = false
   modal.value = ''
-  if (!invite.value) history.replaceState(null, '', '#' + p)
+  if (!invite.value)
+    history.replaceState(
+      null,
+      '',
+      p === 'automation' && tab === 'backgrounds' ? backgroundHash : '#' + p,
+    )
 }
 async function retryWorkspace() {
   sessionAction.reset()

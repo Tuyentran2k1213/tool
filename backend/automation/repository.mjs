@@ -5,7 +5,7 @@ import { cleanRecipe, nextCheck, POLICY } from './model.mjs'
 import { canReadComments, isPinned } from '../sources/conversation-links.mjs'
 import { aiProviders } from './ai.mjs'
 
-export function createRepository(store, channels, media, clock, postQueue) {
+export function createRepository(store, channels, media, clock, postQueue, backgrounds) {
   const { db } = store
   db.exec(`CREATE TABLE IF NOT EXISTS auto_sources(id TEXT PRIMARY KEY,wid TEXT,name TEXT,type TEXT,locator TEXT,settings TEXT,encrypted TEXT,rev INTEGER);
  CREATE INDEX IF NOT EXISTS auto_sources_workspace ON auto_sources(wid);
@@ -100,7 +100,8 @@ export function createRepository(store, channels, media, clock, postQueue) {
         fail(400, 'Mỗi tài khoản đích cần chọn Video, Shorts hoặc Reel.')
       if (spec.media.stickerId && !media.get(wid, spec.media.stickerId)?.mime.startsWith('image/'))
         fail(400, 'Chọn ảnh nhãn dán đã tải lên trong workspace này.')
-      if (!media.get(wid, spec.media.backgroundId)?.mime.startsWith('video/'))
+      if (spec.media.backgroundMode) backgrounds.validate(spec.media)
+      else if (!media.get(wid, spec.media.backgroundId)?.mime.startsWith('video/'))
         fail(400, 'Tải video nền vào workspace này.')
       if (
         ['threads_account', 'threads_search', 'threads_post', 'threads_link'].includes(s.type) &&

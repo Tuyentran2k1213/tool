@@ -108,6 +108,14 @@ export function cleanRecipe(b, channels, wid) {
     media,
   }
 }
+function backgroundSettings(m) {
+  const mode = choice(m.backgroundMode || 'upload', ['upload', 'fixed', 'shuffle'], 'cách chọn nền')
+  if (mode === 'upload')
+    return { backgroundId: str(m.backgroundId, 'video nền', 64, true).replace(/^local:/, '') }
+  return mode === 'fixed'
+    ? { backgroundMode: mode, backgroundPreset: str(m.backgroundPreset, 'mẫu nền', 64, true) }
+    : { backgroundMode: mode, backgroundGroup: str(m.backgroundGroup || 'all', 'nhóm nền', 64, true) }
+}
 function normalizeMedia(m) {
   if (!m.enabled) return { enabled: false }
   if (m.rightsConfirmed !== true) fail(400, 'Xác nhận quyền chỉnh sửa và đăng lại tệp của nguồn này.')
@@ -120,7 +128,7 @@ function normalizeMedia(m) {
       stickerId: m.layout === 'framed' ? str(m.stickerId, 'nhãn dán', 64).replace(/^local:/, '') : '',
       rightsConfirmed: true,
       voice: 'hai_dang',
-      backgroundId: str(m.backgroundId, 'video nền', 64, true).replace(/^local:/, ''),
+      ...backgroundSettings(m),
       commentCount: choice(
         m.commentCount ?? 10,
         [commentLimit.short, commentLimit.long],

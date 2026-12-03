@@ -11,6 +11,8 @@ import UiItem from '../../shared/UiItem.vue'
 import UiDialog from '../../shared/UiDialog.vue'
 import WatchPanel from './WatchPanel.vue'
 import VideoDownloads from './VideoDownloads.vue'
+import BackgroundShelf from './BackgroundShelf.vue'
+import { backgroundHash } from '../../shared/view'
 import SourceForm from './SourceForm.vue'
 import ProviderForm from './ProviderForm.vue'
 import RecipeForm from './RecipeForm.vue'
@@ -32,7 +34,7 @@ const props = defineProps<{
   incomingVideo?: string
 }>()
 const emit = defineEmits<{ consumeVideo: [] }>()
-type Tab = 'recipes' | 'sources' | 'providers' | 'runs' | 'downloads'
+type Tab = 'recipes' | 'sources' | 'providers' | 'runs' | 'downloads' | 'backgrounds'
 type Modal =
   | { kind: 'source'; source?: Source }
   | { kind: 'recipe'; recipe?: Recipe }
@@ -114,6 +116,13 @@ function execute(recipe: Recipe) {
   modal.value = { kind: 'execute', recipe }
 }
 function useTab(p: Tab) {
+  if (
+    !props.watchPage &&
+    !props.incomingVideo &&
+    (p === 'backgrounds' || location.hash === backgroundHash)
+  ) {
+    history.replaceState(null, '', p === 'backgrounds' ? backgroundHash : '#automation')
+  }
   tab.value = p
   notice.value = ''
   modal.value = null
@@ -168,7 +177,7 @@ const usesSlots = (id: string) =>
   <div v-if="!watchPage" class="filters auto-tabs">
     <div class="seg" role="group" :aria-label="m.title">
       <button
-        v-for="p in ['recipes', 'sources', 'downloads', 'providers', 'runs'] as const"
+        v-for="p in ['recipes', 'sources', 'downloads', 'backgrounds', 'providers', 'runs'] as const"
         :key="p"
         :aria-pressed="p === tab"
         :class="{ active: p === tab }"
@@ -195,6 +204,10 @@ const usesSlots = (id: string) =>
       <p v-if="preview.error.value" role="alert">{{ preview.error.value.message }}</p>
     </template>
     <p v-else>{{ admin ? m.setupFacebook : m.adminFacebook }}</p>
+  </section>
+  <section v-if="!watchPage && tab === 'backgrounds' && query.data.value" class="panel stack">
+    <h2>{{ m.backgrounds }}</h2>
+    <BackgroundShelf :items="data.backgrounds || []" />
   </section>
   <VideoDownloads v-if="!watchPage && tab === 'downloads'" :scope="scope" :admin="admin" />
   <p v-if="notice" class="notice" role="status">{{ notice }}</p>

@@ -57,7 +57,9 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
   }
   try {
     if (options.template === 'thread_comments') {
-      const background = media.get(wid, options.backgroundId)
+      const background = options.backgroundMode
+        ? ctx.pickBackground()
+        : media.get(wid, options.backgroundId)
       if (!background) fail(404, 'Video nền đã bị xóa.')
       const replies = isImport(source.type)
         ? parseReplies(source.settings.comments)
@@ -91,6 +93,8 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
         subtitleUrl: await save(subtitlePath, 'thread.srt', 'application/x-subrip'),
         mime: 'video/mp4',
         transcript: blocks.join('\n'),
+        backgroundCredit: background.credit,
+        backgroundLabel: background.label,
       }
     }
     const input = await resolveInput(

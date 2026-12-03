@@ -9,7 +9,7 @@ import { t } from '../i18n/vi'
 import { automationText as m } from '../i18n/automation'
 import UiButton from '../shared/UiButton.vue'
 import GuidePhoto from '../shared/GuidePhoto.vue'
-import type { Page } from '../shared/view'
+import type { GuideTab, Page } from '../shared/view'
 import type { State } from '../api'
 const props = defineProps<{ state: State; admin: boolean }>()
 const selected = ref<{ image: string; alt: string; caption: string } | null>(null)
@@ -46,7 +46,7 @@ const destinations = computed(() =>
     ]
   }),
 )
-const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'] }>()
+const emit = defineEmits<{ go: [page: Page, tab?: GuideTab] }>()
 </script>
 <template>
   <header class="page-head">
@@ -102,6 +102,7 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
           <strong>{{ step.title }}</strong>
           <p>{{ step.body }}</p>
           <p v-if="'extra' in step">{{ step.extra }}</p>
+          <p v-if="'background' in step">{{ reel.libraryHelp }}</p>
           <a v-if="'background' in step" href="/guide/threads-background.mp4" download>{{
             reel.saveBackground
           }}</a>
@@ -124,6 +125,7 @@ const emit = defineEmits<{ go: [page: Page, tab?: 'sources' | 'recipes' | 'runs'
         <UiButton @click="emit('go', 'accounts')">{{ reel.accounts }}</UiButton>
         <UiButton @click="emit('go', 'automation', 'sources')">{{ reel.sources }}</UiButton>
         <UiButton @click="emit('go', 'automation', 'recipes')">{{ reel.recipes }}</UiButton>
+        <UiButton @click="emit('go', 'automation', 'backgrounds')">{{ m.backgrounds }}</UiButton>
         <UiButton @click="emit('go', 'automation', 'runs')">{{ reel.runs }}</UiButton>
       </div>
     </section>

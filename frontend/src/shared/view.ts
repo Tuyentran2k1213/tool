@@ -1,3 +1,5 @@
+export const backgroundHash = '#automation/backgrounds'
+export type GuideTab = 'recipes' | 'sources' | 'runs' | 'backgrounds'
 export type SettingsPage = 'accounts' | 'styles' | 'members' | 'configs' | 'devices' | 'rules'
 export type Page =
   'guide' | 'calendar' | 'library' | 'operations' | 'automation' | 'watch' | 'planner' | SettingsPage

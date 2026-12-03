@@ -14,6 +14,10 @@ import TargetsEditor from './TargetsEditor.vue'
 const props = defineProps<{ model: AutomationState; state: State; recipe?: Recipe }>()
 const emit = defineEmits<{ saved: [] }>()
 const defaults = newRecipe(props.model.sources[0]?.id || '')
+if (!props.recipe && props.model.backgrounds?.length) {
+  defaults.media.backgroundMode = 'shuffle'
+  defaults.media.backgroundGroup = 'all'
+}
 const form = ref<Omit<Recipe, 'id'>>(
   props.recipe
     ? {
@@ -185,6 +189,7 @@ async function save(v: FormValues) {
       :language-ai="usesLanguageAI"
       :youtube="source?.type.startsWith('youtube_')"
       :capabilities="editMedia"
+      :backgrounds="model.backgrounds"
       @uploading="uploading = $event"
     />
     <TargetsEditor

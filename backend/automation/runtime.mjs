@@ -27,6 +27,7 @@ import { LIMIT, TIME } from '../policy.mjs'
 import { tx, id, fail, str } from '../storage.mjs'
 import { requireAdmin } from '../auth.mjs'
 import { createVideoImports } from './video-imports.mjs'
+import { createBackgroundLibrary, withBackgroundCredit } from './backgrounds.mjs'
 
 const MAX_DUE = 20,
   RETENTION_DAYS = 30,
@@ -39,6 +40,7 @@ const safeDetail = (e) =>
 const keyOf = (t) => t.accountId + ':' + t.format
 
 export function createAutomation({
+  dir,
   store,
   channels,
   posts,
@@ -49,7 +51,8 @@ export function createAutomation({
   automationDeps = {},
 }) {
   const { db } = store,
-    repo = createRepository(store, channels, media, clock, postQueue),
+    backgrounds = createBackgroundLibrary(db, dir),
+    repo = createRepository(store, channels, media, clock, postQueue, backgrounds),
     ai = createAI(store, { fetchImpl, clock })
   const planner = createPlanner({ db, repo, clock })
   const deps = {
@@ -388,7 +391,15 @@ export function createAutomation({
       const policy = policies.get(keyOf(t))
       if (!policy) fail(409, changed)
       const body = edits.targets ? changes.get(keyOf(t)) || fail(400, 'Đích duyệt không khớp.') : t.body
-      return { ...t, body: str(withOutputTags(body, policy), 'nội dung', LIMIT.bodyLength, true) }
+      return {
+        ...t,
+        body: str(
+          withBackgroundCredit(withOutputTags(body, policy), t.backgroundCredit),
+          'nội dung',
+          LIMIT.bodyLength,
+          true,
+        ),
+      }
     })
     const title = str(edits.title ?? j.title, 'tiêu đề', LIMIT.titleLength, true)
     const byAccount = spec.timing === 'account_slots'
@@ -428,6 +439,7 @@ export function createAutomation({
         ctx = {
           wid: j.wid,
           recipe: item.previewLocal ? { ...spec, aiProvider: 'none' } : spec,
+          pickBackground: () => backgrounds.pick(j.wid, j.recipeId, j.id, spec.media),
           signal,
           replies: (id) => {
             const secrets = repo.secrets(repo.source(j.wid, source.id))
@@ -475,12 +487,18 @@ export function createAutomation({
           format: t.format,
           mode: t.mode,
           body: str(
-            withOutputTags(channels.renderStyle(j.wid, accounts[i], draft.bodies[i], draft.title), t),
+            withBackgroundCredit(
+              withOutputTags(channels.renderStyle(j.wid, accounts[i], draft.bodies[i], draft.title), t),
+              asset.backgroundCredit,
+            ),
             'nội dung',
             LIMIT.bodyLength,
             true,
           ),
           mediaUrl,
+          ...(asset.backgroundLabel
+            ? { backgroundLabel: asset.backgroundLabel, backgroundCredit: asset.backgroundCredit }
+            : {}),
         }
       })
       tx(db, () => {
@@ -614,10 +632,12 @@ export function createAutomation({
     aiProviders,
     aiConfigs: ai.list(wid),
     capabilities: await deps.mediaCapabilities(),
+    backgrounds: backgrounds.list,
   })
   return {
     state,
     videos,
+    backgrounds,
     planner,
     watch,
     command,

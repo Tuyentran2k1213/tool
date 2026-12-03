@@ -5,7 +5,7 @@ export const threadReelGuide = {
   recipes: 'Mở quy trình dựng Reel',
   runs: 'Xem kết quả dựng Reel',
   intro:
-    'Chuẩn bị liên kết bài Threads, vài bình luận tiếng Việt và một video nền bạn có quyền sử dụng. Lần đầu, hãy để chế độ duyệt và tự bấm Đăng trên Page.',
+    'Chuẩn bị liên kết bài Threads và vài bình luận tiếng Việt. Bạn có thể chọn video nền có sẵn trong Studio hoặc dùng tệp của mình. Lần đầu, hãy để chế độ duyệt và tự bấm Đăng trên Page.',
   steps: [
     {
       title: 'Lưu Page sẽ nhận Reel',
@@ -19,7 +19,7 @@ export const threadReelGuide = {
     {
       title: 'Chọn nền, thẻ và giọng đọc',
       background: true,
-      body: 'Vào Tự động hóa → Quy trình → Tạo quy trình. Đặt tên, chọn nguồn vừa lưu, để tắt Bật lịch tự động và Dùng AI ngôn ngữ cho quy trình. Chọn Duyệt trước khi lên lịch. Bật Dựng media → Mẫu dựng video → Đọc bài và bình luận. Ở Video nền dùng lại cho quy trình này, chọn một tệp video từ máy và đợi hiện tên tệp.',
+      body: 'Vào Tự động hóa → Quy trình → Tạo quy trình. Đặt tên, chọn nguồn vừa lưu, để tắt Bật lịch tự động và Dùng AI ngôn ngữ cho quy trình. Chọn Duyệt trước khi lên lịch. Bật Dựng media → Mẫu dựng video → Đọc bài và bình luận. Quy trình mới chọn ngẫu nhiên từ kho có sẵn. Để dùng tệp nền mẫu bên dưới, chọn Cách chọn video nền → Tải nền từ máy rồi chọn tệp và đợi hiện tên tệp.',
       extra:
         'Để giống video mẫu, chọn Thẻ trắng trên video nền và Đổi giọng theo từng bình luận. Hải Đăng đọc chủ đề, các giọng có sẵn luân phiên đọc bình luận. Muốn video hoàn toàn không dùng model, chọn Thẻ chữ, không giọng đọc. Chọn 10 làm số bình luận tối đa. Có hai bình luận hợp lệ thì Studio dùng hai. Chọn Theo thứ tự nguồn / thứ tự nhập khi bạn tự sắp lời. Đánh dấu xác nhận quyền biên tập và phân phối media.',
     },
@@ -44,6 +44,8 @@ export const threadReelGuide = {
   sample: 'Xem và nghe Reel ví dụ',
   saveSample: 'Tải Reel ví dụ (MP4)',
   saveBackground: 'Tải video nền mẫu để dựng thử (MP4)',
+  libraryHelp:
+    'Muốn mỗi Reel có nền khác nhau? Mở Tự động hóa → Kho video nền để xem mẫu. Trong quy trình Đọc bài và bình luận, chọn Cách chọn video nền → Xoay ngẫu nhiên trong kho, chọn Minecraft parkour hoặc Tất cả các nhóm, rồi Lưu. Cùng một quy trình dùng hết nhóm mới xáo lại. Mục Dùng một mẫu trong kho giúp giữ một nền cố định. Trong Kết quả chạy, xem tên nền đã dựng và dòng ghi nguồn trong mô tả.',
   sampleHint:
     'Reel minh họa dùng câu chủ đề và hai bình luận bên trên. Nhấn phát để nghe nhịp nghỉ và đổi giọng.',
   photo: {

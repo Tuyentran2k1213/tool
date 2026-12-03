@@ -55,7 +55,20 @@ export interface Cleanup {
   w: number
   h: number
 }
+export interface BackgroundPreset {
+  id: string
+  group: string
+  label: string
+  source: string
+  author: string
+  license: string
+  licenseUrl: string
+  duration: number
+}
 export interface MediaSettings {
+  backgroundMode?: 'upload' | 'fixed' | 'shuffle'
+  backgroundPreset?: string
+  backgroundGroup?: string
   template?: 'original' | 'thread_comments'
   layout?: 'white' | 'framed' | 'classic'
   voiceMode?: 'rotate' | 'single' | 'silent'
@@ -102,6 +115,7 @@ export interface Recipe {
   lastDetail?: string
 }
 export interface Output {
+  backgroundLabel?: string
   scheduledAt?: string
   postId?: string
   accountId: Id
@@ -139,6 +153,7 @@ export interface Poll {
   finishedAt?: number | string
 }
 export interface AutomationState {
+  backgrounds?: BackgroundPreset[]
   polls: Poll[]
   sources: Source[]
   recipes: Recipe[]
