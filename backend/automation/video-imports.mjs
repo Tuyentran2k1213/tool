@@ -43,6 +43,7 @@ export function createVideoImports({ db, media, deps, signal, clock }) {
         asset = {
           filename,
           title: 'Video ' + new URL(locator).hostname,
+          width: details.width,
           height: details.height,
           duration: details.duration,
         }
@@ -54,7 +55,13 @@ export function createVideoImports({ db, media, deps, signal, clock }) {
       await media.importFile(wid, asset.filename, 'video-' + job + '.mp4', 'video/mp4', (mid) => {
         db.prepare(
           "UPDATE video_imports SET status='ready',title=?,detail=?,mediaId=? WHERE id=? AND wid=?",
-        ).run(title, Math.round(asset.duration) + ' s · ' + asset.height + 'p', mid, job, wid)
+        ).run(
+          title,
+          Math.round(asset.duration) + ' s · ' + asset.width + ' × ' + asset.height,
+          mid,
+          job,
+          wid,
+        )
       })
     } finally {
       await rm(dir, { recursive: true, force: true })

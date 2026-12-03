@@ -9,6 +9,15 @@ worker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(worker)
 
 
+class TestResolution(unittest.TestCase):
+    def test_short_side_caps_landscape_and_vertical_and_keeps_audio(self):
+        for width, height in [(640, 360), (360, 640)]:
+            self.assertTrue(worker.fits_resolution({"width": width, "height": height}, 360))
+            self.assertFalse(worker.fits_resolution({"width": width, "height": height}, 240))
+        self.assertTrue(worker.fits_resolution({"vcodec": "none"}, 360))
+        self.assertFalse(worker.fits_resolution({"vcodec": "h264"}, 360))
+
+
 class TestCookieScope(unittest.TestCase):
     def test_filters_copy_and_preserves_original(self):
         with tempfile.TemporaryDirectory() as path:

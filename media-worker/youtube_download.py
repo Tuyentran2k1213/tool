@@ -46,6 +46,13 @@ def youtube_cookies(source, folder):
     return filtered.filename
 
 
+def fits_resolution(stream, maximum):
+    if stream.get("vcodec") == "none":
+        return True  # Audio-only tracks are needed for the final MP4.
+    sides = [stream[key] for key in ("width", "height") if stream.get(key)]
+    return bool(sides) and min(sides) <= maximum
+
+
 def download(video_id, height, folder, ffmpeg_dir, cookie_file):
     from yt_dlp import YoutubeDL
     from yt_dlp.utils import DownloadError
@@ -65,9 +72,12 @@ def download(video_id, height, folder, ffmpeg_dir, cookie_file):
         if sum(sizes.values()) > MAX_BYTES:
             raise Problem("limits")
 
-    video = f"[ext=mp4][protocol=https][height<={height}]"
+    def select_formats(context):
+        candidates = [f for f in context["formats"] if fits_resolution(f, height)]
+        return select_mp4({**context, "formats": candidates})
+
     opts = {
-        "format": f"bv{video}+ba[ext=m4a][protocol=https]/b{video}",
+        "format": select_formats,
         "outtmpl": str(folder / "result.%(ext)s"),
         "merge_output_format": "mp4", "allowed_extractors": ["youtube"],
         "noplaylist": True, "cachedir": False, "js_runtimes": {"node": {}},
@@ -81,6 +91,8 @@ def download(video_id, height, folder, ffmpeg_dir, cookie_file):
         opts["cookiefile"] = youtube_cookies(cookie_file, folder)
     try:
         with YoutubeDL(opts) as client:
+            select_mp4 = client.build_format_selector(
+                "bv[ext=mp4][protocol=https]+ba[ext=m4a][protocol=https]/b[ext=mp4][protocol=https]")
             info = client.extract_info("https://www.youtube.com/watch?v=" + video_id, download=True)
     except DownloadError as exc:
         message = str(exc).lower()

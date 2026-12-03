@@ -12,9 +12,10 @@ export const vd = {
   local: 'Máy cá nhân · lưu MP4 trên máy',
   start: 'Tải vào Studio',
   save: 'Tải MP4',
+  usePublisher: 'Dùng link MP4 gốc của chủ video',
   cookie: 'Chọn tệp cookie YouTube của tôi trên máy cá nhân',
   limit:
-    'Tối đa 15 phút và 256 MiB. Studio chọn chất lượng có sẵn trong giới hạn đã chọn. Không cần AI.',
+    'Tối đa 15 phút và 256 MiB. Mức 720p tính theo cạnh ngắn, ví dụ 1280 × 720 hoặc 720 × 1280. Chất lượng phụ thuộc vào nguồn. Không cần AI.',
   manual:
     'Để dùng bản tải trong quy trình, chọn tệp MP4 ở Biên tập tệp nguồn và gắn đúng liên kết bài. Với nguồn YouTube, quy trình cũng có thể tự tải mỗi lần nhận video mới.',
   setup:

@@ -350,7 +350,7 @@ test('MP4 import validates rights and format, coalesces repeated clicks and stor
       await wait
       const filename = join(dir, 'result.mp4')
       await writeFile(filename, 'fixture')
-      return { filename, mime: 'video/mp4', title: 'Licensed demo', height, duration: 3 }
+      return { filename, mime: 'video/mp4', title: 'Licensed demo', width: 640, height, duration: 3 }
     },
   })
   const opts = {
@@ -383,6 +383,7 @@ test('MP4 import validates rights and format, coalesces repeated clicks and stor
     await new Promise((r) => setTimeout(r, 10))
   }
   assert.equal(latest.status, 'ready', latest.detail)
+  assert.equal(latest.detail, '3 s · 640 × 360')
   assert.equal((await request('/api/media/' + latest.mediaId)).body, 'fixture')
   await auto('/video-import', opts)
   assert.equal(count, 1)

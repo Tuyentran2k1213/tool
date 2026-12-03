@@ -77,6 +77,7 @@ export async function downloadYouTube({ id, height, dir, signal }) {
     filename,
     mime: 'video/mp4',
     title: info.title,
+    width: details.width,
     height: details.height,
     duration: details.duration,
   }

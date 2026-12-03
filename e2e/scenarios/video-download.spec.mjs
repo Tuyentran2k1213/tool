@@ -31,4 +31,25 @@ test('YouTube desktop command stays local and strips unrelated link parameters',
   expect(
     await (await page.request.get(studio.origin + '/api/automation/video-imports')).json(),
   ).toEqual([])
+
+  await page.route('**/api/automation/video-imports', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'example',
+          kind: 'youtube',
+          title: 'Demo',
+          status: 'failed',
+          detail: 'YouTube yêu cầu xác minh.',
+          mediaId: null,
+        },
+      ],
+    }),
+  )
+  await page.reload()
+  await page.getByRole('button', { name: 'Tải video', exact: true }).click()
+  await page.getByRole('button', { name: 'Dùng link MP4 gốc của chủ video' }).click()
+  await expect(page.getByLabel('Nguồn tải')).toHaveValue('mp4')
+  await expect(page.getByLabel('Liên kết video', { exact: false })).toBeFocused()
+  await expect(page.getByLabel('Tôi có quyền tải và sử dụng video này.')).not.toBeChecked()
 })

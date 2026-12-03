@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useMutation, useQuery } from '@tanstack/vue-query'
 import { request, mediaLink } from '../../api'
 import { vd } from '../../i18n/videoDownload'
@@ -12,7 +12,18 @@ const url = ref(''),
   local = ref(false),
   cookies = ref(false),
   rights = ref(false)
+const urlInput = ref<HTMLInputElement>()
+async function usePublisherLink() {
+  kind.value = 'mp4'
+  url.value = ''
+  rights.value = false
+  local.value = false
+  start.reset()
+  await nextTick()
+  urlInput.value?.focus()
+}
 type Entry = {
+  kind: 'youtube' | 'mp4'
   id: string
   title: string
   status: 'running' | 'ready' | 'failed'
@@ -89,7 +100,7 @@ const command = computed(() => {
         >
       </div>
       <UiField :label="vd.url" :hint="kind === 'mp4' ? vd.directHint : vd.limit"
-        ><input type="url" v-model.trim="url" required maxlength="4096"
+        ><input ref="urlInput" type="url" v-model.trim="url" required maxlength="4096"
       /></UiField>
       <UiField v-if="kind === 'youtube'" :label="vd.place"
         ><select v-model="local">
@@ -124,6 +135,11 @@ const command = computed(() => {
         >{{ vd[row.status] }} · {{ row.detail || vd.title }}</span
       >
       <a v-if="row.mediaId" :href="mediaLink('local:' + row.mediaId)" download>{{ vd.save }}</a>
+      <UiButton
+        v-if="admin && row.kind === 'youtube' && row.status === 'failed'"
+        @click="usePublisherLink"
+        >{{ vd.usePublisher }}</UiButton
+      >
     </div>
   </section>
 </template>
