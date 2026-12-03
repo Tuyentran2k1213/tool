@@ -11,9 +11,10 @@ export const linkPlatforms = {
 export const platformOf = (type) => type.split('_')[0]
 export const isLink = (type) => type.endsWith('_link') && Object.hasOwn(linkPlatforms, platformOf(type))
 export const isImport = (type) => ['threads_selection', 'conversation_import'].includes(type)
-export const isPinned = (type) => isImport(type) || isLink(type) || type === 'threads_post'
+export const isPinned = (type) =>
+  isImport(type) || isLink(type) || ['threads_post', 'youtube_download'].includes(type)
 export const canReadComments = (type) =>
-  isImport(type) || Object.hasOwn(linkPlatforms, platformOf(type))
+  isImport(type) || (type !== 'youtube_download' && Object.hasOwn(linkPlatforms, platformOf(type)))
 const names = {
   youtube: ['youtube.com', 'm.youtube.com', 'youtu.be'],
   x: ['x.com', 'twitter.com', 'mobile.twitter.com'],

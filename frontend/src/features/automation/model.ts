@@ -61,6 +61,7 @@ export interface MediaSettings {
   voiceMode?: 'rotate' | 'single' | 'silent'
   captionMode?: 'vietnamese' | 'original'
   captionsOnly?: boolean
+  youtubeHeight?: number
   vietnameseSrt?: string
   stickerId?: string
   commentCount?: number
@@ -174,6 +175,7 @@ export const initialMedia = (): MediaSettings => ({
   burnSubtitles: false,
   captionMode: 'vietnamese',
   captionsOnly: true,
+  youtubeHeight: 720,
   language: 'auto',
   rightsConfirmed: false,
 })

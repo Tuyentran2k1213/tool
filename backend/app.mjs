@@ -226,6 +226,19 @@ export function createApp({
     automation.planner.detail(requireUser(req).workspaceId, req.params.id),
   )
   app.get('/api/planner', async (req) => automation.planner.state(requireUser(req).workspaceId))
+  app.get('/api/automation/video-imports', async (req) =>
+    automation.videos.list(requireUser(req).workspaceId),
+  )
+  app.get('/downloads/studio-youtube.py', async (_req, reply) =>
+    reply
+      .type('application/octet-stream')
+      .header('content-disposition', 'attachment; filename="studio-youtube.py"')
+      .send(
+        createReadStream(
+          fileURLToPath(new URL('../media-worker/youtube_download.py', import.meta.url)),
+        ),
+      ),
+  )
   app.get('/api/automation', async (req) => automation.state(requireUser(req).workspaceId))
   for (const action of [
     'sources',
@@ -236,6 +249,7 @@ export function createApp({
     'retry',
     'watch',
     'preview-html',
+    'video-import',
     'preview-conversation',
     'plan-rule',
     'plan-approve',

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fail } from '../storage.mjs'
 import { LIMIT } from '../policy.mjs'
+import { defaultHeight } from '../media-pipeline.mjs'
 import { isImport, parsePostLink, platformOf, linkPlatforms } from '../sources/conversation-links.mjs'
 import { parseReplies, selectComments } from '../sources/thread-script.mjs'
 import { translateCues } from './ai.mjs'
@@ -18,6 +19,10 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
       const f = media.get(wid, localId)
       if (!f) fail(404, 'Tệp gốc của bài đã bị xóa.')
       return f
+    }
+    if (name === 'original' && platformOf(source.type) === 'youtube') {
+      const { id } = parsePostLink(item.url, 'youtube')
+      return deps.downloadYouTube({ id, height: options.youtubeHeight || defaultHeight, dir, signal })
     }
     let allowedHosts
     if (

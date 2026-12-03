@@ -12,7 +12,13 @@ import { createPlanner } from './planner.mjs'
 import { createWatch } from './watch.mjs'
 import { acceptsTopic, withOutputTags } from './topics.mjs'
 import { acquireSource, downloadPublisherMedia } from '../sources/index.mjs'
-import { mediaCapabilities, runCommentReel, runMediaJob, transcribeMedia } from '../media-pipeline.mjs'
+import {
+  downloadYouTube,
+  mediaCapabilities,
+  runCommentReel,
+  runMediaJob,
+  transcribeMedia,
+} from '../media-pipeline.mjs'
 import { createRepository } from './repository.mjs'
 import { aiProviders, createAI, rewrite } from './ai.mjs'
 import { renderMedia } from './render.mjs'
@@ -20,6 +26,7 @@ import { POLICY, choice, nextCheck, selectItems } from './model.mjs'
 import { LIMIT, TIME } from '../policy.mjs'
 import { tx, id, fail, str } from '../storage.mjs'
 import { requireAdmin } from '../auth.mjs'
+import { createVideoImports } from './video-imports.mjs'
 
 const MAX_DUE = 20,
   RETENTION_DAYS = 30,
@@ -48,6 +55,7 @@ export function createAutomation({
   const deps = {
     acquireSource,
     downloadPublisherMedia,
+    downloadYouTube,
     mediaCapabilities,
     runCommentReel,
     readThreadReplies,
@@ -87,6 +95,7 @@ export function createAutomation({
     }
   }
   const stop = new AbortController()
+  const videos = createVideoImports({ db, media, deps, clock, signal: stop.signal })
   const recipeStatus = (key, status, detail) =>
     db.prepare('UPDATE auto_recipes SET lastStatus=?,lastDetail=? WHERE id=?').run(status, detail, key)
   function enqueue(wid, key, manual = false, preview) {
@@ -527,6 +536,7 @@ export function createAutomation({
   function command(action, b, user) {
     const wid = user.workspaceId
     if (!['review', 'plan-approve'].includes(action)) requireAdmin(user)
+    if (action === 'video-import') return videos.start(wid, b)
     if (action === 'plan-rule') return planner.save(wid, b, user.id)
     if (action === 'plan-approve')
       return tx(db, () =>
@@ -607,13 +617,14 @@ export function createAutomation({
   })
   return {
     state,
+    videos,
     planner,
     watch,
     command,
     tick,
     close: async () => {
       stop.abort()
-      await Promise.all([...lanes.values(), watch.close()])
+      await Promise.all([...lanes.values(), watch.close(), videos.close()])
     },
   }
 }

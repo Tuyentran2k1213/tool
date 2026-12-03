@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { automationText as m } from '../../i18n/automation'
+import { vd } from '../../i18n/videoDownload'
 import UiField from '../../shared/UiField.vue'
 import MediaUpload from './MediaUpload.vue'
 import type { AutomationState, MediaSettings } from './model'
-const props = defineProps<{ capabilities: AutomationState['capabilities']; languageAi?: boolean }>()
+const props = defineProps<{
+  capabilities: AutomationState['capabilities']
+  languageAi?: boolean
+  youtube?: boolean
+}>()
 const emit = defineEmits<{ uploading: [value: boolean] }>()
 const media = defineModel<MediaSettings>({ required: true })
 const uploads = ref(new Set<string>())
@@ -102,6 +107,13 @@ function region(mode: string) {
       </template>
       <template v-else>
         <p class="hint">{{ m.engineHelp }}</p>
+        <UiField v-if="youtube" :label="vd.quality" :hint="vd.rules"
+          ><select v-model.number="media.youtubeHeight">
+            <option v-for="h in [360, 480, 720, 1080]" :key="h" :value="h">
+              {{ vd.resolution(h) }}
+            </option>
+          </select></UiField
+        >
         <MediaUpload
           v-model="media.originalId"
           :label="m.originalId"

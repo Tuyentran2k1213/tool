@@ -2,6 +2,7 @@ import { fail, str } from '../storage.mjs'
 import { commentLimit } from '../sources/thread-script.mjs'
 import { TIME, LIMIT } from '../policy.mjs'
 import { topicSettings } from './topics.mjs'
+import { defaultHeight, heights } from '../media-pipeline.mjs'
 import { readVietnameseSrt } from './subtitles.mjs'
 export const POLICY = Object.freeze({
   minInterval: 5,
@@ -138,6 +139,7 @@ function normalizeMedia(m) {
     burnSubtitles: m.burnSubtitles === true,
     captionMode: choice(m.captionMode || 'vietnamese', ['original', 'vietnamese'], 'ngôn ngữ phụ đề'),
     captionsOnly: m.captionsOnly === true,
+    youtubeHeight: choice(m.youtubeHeight ?? defaultHeight, heights, 'độ phân giải YouTube'),
     vietnameseSrt: str(m.vietnameseSrt, 'phụ đề SRT', POLICY.maxTranscript),
     audioMode,
     voice: 'hai_dang',

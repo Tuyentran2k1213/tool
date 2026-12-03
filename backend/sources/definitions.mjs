@@ -33,6 +33,14 @@ const HTML_FIELDS = {
 }
 export const providerCatalog = [
   define(
+    'youtube_download',
+    'YouTube · video hoặc Short (yt-dlp)',
+    'Liên kết video YouTube HTTPS',
+    [],
+    ['latest'],
+    'Một video được phép tải. Studio đọc tiêu đề qua oEmbed và lấy MP4 khi bật biên tập tệp nguồn. Chạy không cần AI hoặc YouTube Data API key.',
+  ),
+  define(
     'publisher_rss',
     'RSS / Atom',
     'URL feed HTTPS',
@@ -250,7 +258,8 @@ export function validateSource(source) {
   const raw = source.settings || {}
   if (typeof raw !== 'object' || Array.isArray(raw)) sourceError('Thiết lập nguồn không hợp lệ.')
   let locator = String(source.locator || '').trim()
-  if (isLink(type)) locator = parsePostLink(locator, platformOf(type)).url
+  if (isLink(type) || type === 'youtube_download')
+    locator = parsePostLink(locator, platformOf(type)).url
   if (type === 'conversation_import') locator = parsePostLink(locator, undefined, true).url
   if (type === 'threads_selection') locator = locator.split(/[?#]/)[0].replace(/\/$/, '')
   if (isPublisherType(type) || type === 'public_html') locator = publisherUrl(locator).href

@@ -1,4 +1,5 @@
 export const automationText = {
+  downloads: 'Tải video',
   useLanguageAI: 'Dùng AI ngôn ngữ cho quy trình',
   rewriteAI: 'Dùng AI viết lại bài',
   noLanguageAI:

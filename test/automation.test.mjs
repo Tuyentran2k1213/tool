@@ -336,6 +336,98 @@ test('agent AI handles offline, workspace binding, one claim, validated result a
   assert.equal(snapshot.aiConfigs[0].usedToday, 1)
   assert.equal(state.ai, 0)
 })
+test('MP4 import validates rights and format, coalesces repeated clicks and stores one workspace file', async (t) => {
+  let count = 0,
+    finish
+  const wait = new Promise((resolve) => {
+    finish = resolve
+  })
+  const { auto, request } = await setup(t, {
+    downloadYouTube: async ({ id, height, dir }) => {
+      assert.equal(id, 'YE7VzlLtp-4')
+      assert.equal(height, 360)
+      count++
+      await wait
+      const filename = join(dir, 'result.mp4')
+      await writeFile(filename, 'fixture')
+      return { filename, mime: 'video/mp4', title: 'Licensed demo', height, duration: 3 }
+    },
+  })
+  const opts = {
+    kind: 'youtube',
+    url: 'https://youtu.be/YE7VzlLtp-4',
+    height: 360,
+    rightsConfirmed: true,
+  }
+  for (const invalid of [
+    { rightsConfirmed: false },
+    { height: 9999 },
+    { url: 'https://example.org/clip' },
+  ]) {
+    assert.equal(
+      (await request('/api/automation/video-import', { ...opts, ...invalid })).statusCode,
+      400,
+    )
+  }
+  try {
+    const [one, two] = await Promise.all([auto('/video-import', opts), auto('/video-import', opts)])
+    assert.equal(one.id, two.id)
+    assert.equal((await auto('/video-imports'))[0].status, 'running')
+  } finally {
+    finish()
+  }
+  let latest
+  for (let i = 0; i < 100; i++) {
+    latest = (await auto('/video-imports'))[0]
+    if (latest.status !== 'running') break
+    await new Promise((r) => setTimeout(r, 10))
+  }
+  assert.equal(latest.status, 'ready', latest.detail)
+  assert.equal((await request('/api/media/' + latest.mediaId)).body, 'fixture')
+  await auto('/video-import', opts)
+  assert.equal(count, 1)
+})
+test('pinned YouTube source reads public metadata and renders original MP4 into review without AI or a YouTube API key', async (t) => {
+  const locator = 'https://youtube.com/shorts/YE7VzlLtp-4'
+  let downloads = 0
+  const { auto, spec, a, automation, state } = await setup(t, {
+    acquireSource: (opts) =>
+      acquireSource({
+        ...opts,
+        fetchImpl: async (url) => {
+          assert.equal(new URL(url).pathname, '/oembed')
+          return Response.json({ title: 'GTA film' })
+        },
+      }),
+    downloadYouTube: async ({ dir, height, id }) => {
+      assert.equal(id, 'YE7VzlLtp-4')
+      assert.equal(height, 480)
+      downloads++
+      const filename = join(dir, 'result.mp4')
+      await writeFile(filename, 'source')
+      return { filename, mime: 'video/mp4' }
+    },
+    runMediaJob: async ({ outputPath }) => {
+      await writeFile(outputPath, 'edited')
+      return { mime: 'video/mp4' }
+    },
+  })
+  const source = await auto('/sources', { type: 'youtube_download', locator, name: 'Public video' })
+  const recipe = await auto('/recipes', {
+    ...spec,
+    sourceId: source.id,
+    rank: 'latest',
+    enabled: false,
+    targets: [{ accountId: a.id, mode: 'manual', format: 'video' }],
+    media: { enabled: true, rightsConfirmed: true, youtubeHeight: 480 },
+  })
+  await auto('/run', recipe)
+  await automation.tick()
+  const run = (await auto('')).runs[0]
+  assert.equal(run?.status, 'review', run?.detail)
+  assert.equal(downloads, 1)
+  assert.equal(state.ai, 0)
+})
 for (const [approval, rank] of [
   ['auto', 'hot'],
   ['review', 'latest'],

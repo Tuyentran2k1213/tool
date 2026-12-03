@@ -10,6 +10,7 @@ import UiEmpty from '../../shared/UiEmpty.vue'
 import UiItem from '../../shared/UiItem.vue'
 import UiDialog from '../../shared/UiDialog.vue'
 import WatchPanel from './WatchPanel.vue'
+import VideoDownloads from './VideoDownloads.vue'
 import SourceForm from './SourceForm.vue'
 import ProviderForm from './ProviderForm.vue'
 import RecipeForm from './RecipeForm.vue'
@@ -31,7 +32,7 @@ const props = defineProps<{
   incomingVideo?: string
 }>()
 const emit = defineEmits<{ consumeVideo: [] }>()
-type Tab = 'recipes' | 'sources' | 'providers' | 'runs'
+type Tab = 'recipes' | 'sources' | 'providers' | 'runs' | 'downloads'
 type Modal =
   | { kind: 'source'; source?: Source }
   | { kind: 'recipe'; recipe?: Recipe }
@@ -167,7 +168,7 @@ const usesSlots = (id: string) =>
   <div v-if="!watchPage" class="filters auto-tabs">
     <div class="seg" role="group" :aria-label="m.title">
       <button
-        v-for="p in ['recipes', 'sources', 'providers', 'runs'] as const"
+        v-for="p in ['recipes', 'sources', 'downloads', 'providers', 'runs'] as const"
         :key="p"
         :aria-pressed="p === tab"
         :class="{ active: p === tab }"
@@ -195,6 +196,7 @@ const usesSlots = (id: string) =>
     </template>
     <p v-else>{{ admin ? m.setupFacebook : m.adminFacebook }}</p>
   </section>
+  <VideoDownloads v-if="!watchPage && tab === 'downloads'" :scope="scope" :admin="admin" />
   <p v-if="notice" class="notice" role="status">{{ notice }}</p>
   <p v-if="query.isPending.value" role="status">{{ t.loading }}</p>
   <p v-else-if="query.error.value" role="alert" class="form-error">{{ query.error.value.message }}</p>

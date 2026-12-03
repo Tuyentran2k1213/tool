@@ -1,15 +1,27 @@
 # Lấy nội dung theo nguồn đã cấu hình
 
+## Tải MP4 và Shorts không cần AI
+
+1. Mở **Tự động hóa → Tải video**. Chọn YouTube, dán link video hoặc Shorts, chọn độ phân giải tối đa và xác nhận quyền sử dụng. Bấm **Tải vào Studio**. Lượt tải tiếp tục trên máy chủ nếu bạn đóng trang. Mở lại cùng workspace và bấm **Tải MP4** khi tệp sẵn sàng.
+2. Để chạy định kỳ, tạo nguồn **YouTube · video hoặc Short (yt-dlp)** cho một video, hoặc dùng nguồn kênh/tìm kiếm YouTube hiện có cho danh sách cập nhật. Trong quy trình, bật **Biên tập tệp nguồn**, chọn độ phân giải và tài khoản đích. Khi tắt AI ngôn ngữ và giữ âm thanh gốc, Studio tải và biên tập video không cần model. Nguồn một link dùng oEmbed để đọc tiêu đề. Nguồn kênh/tìm kiếm vẫn cần quyền YouTube Data API đã cấu hình.
+3. Nếu nhà xuất bản cho bạn URL HTTPS trỏ thẳng tới tệp, chọn **Link MP4 từ chủ video** trong màn tải. Máy chủ kiểm tra host, chữ ký tệp và luồng hình. Link của trang xem video không dùng được ở ô MP4 trực tiếp.
+4. Để tải trên laptop, chọn **Máy cá nhân**. Tải script trong UI, cài các phụ thuộc được hướng dẫn rồi chạy lệnh hiện ra. Trên máy đã được cấp quyền, có thể chọn tệp cookie Netscape của chính bạn qua hộp thoại cục bộ hoặc dùng đối số `--cookie-file` trên máy đó. Script tạo bản sao tạm chỉ chứa cookie YouTube còn hiệu lực và dọn bản sao khi kết thúc. MP4 nằm trong thư mục chạy lệnh. Có thể tải tệp này vào **Biên tập tệp nguồn** và nhập đúng URL/ID bài.
+5. Giới hạn Studio là 15 phút và 256 MiB. Các mức 360p, 480p, 720p và 1080p là trần chất lượng. Khả năng tải phụ thuộc định dạng, quyền và quyết định của nền tảng đối với máy đang kết nối. Với video bị gỡ, đang live hoặc yêu cầu xác minh, xem trạng thái của lượt tải và dùng bản gốc nếu có. Lượt tải thành công được dùng lại trong cùng workspace khi URL và mức chất lượng trùng nhau.
+
+Studio dùng yt-dlp để lấy video, FFmpeg để ghép hình và tiếng, và ffprobe để kiểm tra đầu ra. Trang YTSave cũng công bố các trường hợp nguồn bị giới hạn. [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [YTSave](https://app.ytsave.to/vi2/)
+
+
 Nguồn **Trang web công khai (crawl HTML)** đọc trực tiếp từ trang tác giả, chuyên mục hoặc kênh công khai. [Thiết lập và đọc thử HTML](WATCH.md#crawl-html-từ-trang-công-khai)
 
 Trong **Tự động hóa**, tạo một nguồn trong đúng workspace. Chọn loại nguồn, nhập địa chỉ hoặc ID, rồi lưu khóa đọc của nguồn. Sau đó tạo quy trình dùng nguồn này, chọn cách xếp hạng, khoảng tuổi bài, số mục mỗi lượt và kênh đích. Bắt đầu bằng chế độ duyệt để kiểm tra nội dung, tệp và tài khoản nhận bài lần đầu.
 
-Một nguồn xác định nơi tìm bài. Tài khoản đích xác định nơi đăng. Ví dụ, để theo dõi ba kênh YouTube cùng chủ sở hữu, tạo ba nguồn theo từng handle. Nếu chủ kênh cần cung cấp video gốc, âm thanh hoặc phụ đề, họ có thể cấp một feed HTTPS dùng cho cả ba kênh. Feed gốc và kết quả API là những nguồn riêng. Muốn xử lý media từ bài tìm qua API, tải tệp gốc vào workspace rồi gắn **ID hoặc liên kết chính xác của bài** trong cấu hình quy trình.
+Một nguồn xác định nơi tìm bài. Tài khoản đích xác định nơi đăng. Ví dụ, để theo dõi ba kênh YouTube cùng chủ sở hữu, tạo ba nguồn theo từng handle. Nếu chủ kênh cần cung cấp video gốc, âm thanh hoặc phụ đề, họ có thể cấp một feed HTTPS dùng cho cả ba kênh. Feed gốc và kết quả API là những nguồn riêng. Với nguồn YouTube, quy trình có thể tự tải video có quyền truy cập. Để cung cấp tệp gốc cho một bài tìm qua API, tải tệp vào workspace rồi gắn **ID hoặc liên kết chính xác của bài** trong cấu hình quy trình.
 
 ## Chọn nguồn
 
 | Nguồn | Điền vào biểu mẫu | Kết quả và cách xếp hạng |
 | --- | --- | --- |
+| YouTube • video hoặc Short (yt-dlp) | Link xem video, link Shorts hoặc youtu.be | Đọc tiêu đề qua oEmbed. Tải MP4 trong quy trình biên tập khi YouTube cấp quyền truy cập cho máy tải. |
 | YouTube • kênh | Channel ID bắt đầu bằng UC hoặc @handle, cùng apiKey hoặc accessToken | Tra playlist uploads của kênh rồi đọc mô tả, ngày và lượt xem. Mới nhất lấy theo ngày. Hot xếp theo lượt xem trong tối đa 50 video gần nhất. [Channels](https://developers.google.com/youtube/v3/docs/channels/list) · [PlaylistItems](https://developers.google.com/youtube/v3/docs/playlistItems/list) |
 | YouTube • tìm kiếm | Từ khóa, khóa đọc, windowDays từ 1 đến 365, regionCode tùy chọn | Cửa sổ tìm kiếm mặc định 7 ngày. Khi chạy quy trình, sử dụng cửa sổ nhỏ hơn giữa cấu hình nguồn và khoảng tuổi bài đã làm tròn lên theo ngày. Google trả kết quả theo ngày hoặc lượt xem. Tìm kiếm và thống kê dùng các yêu cầu API riêng. [Search](https://developers.google.com/youtube/v3/docs/search/list) · [Videos](https://developers.google.com/youtube/v3/docs/videos/list) |
 | YouTube • phổ biến | Mã vùng như VN, khóa đọc | Giữ vị trí YouTube trả về từ bảng mostPopular theo vùng. Chọn Hot cho quy trình. Hạn mức tính theo API/project. [Videos](https://developers.google.com/youtube/v3/docs/videos/list) · [Hạn mức](https://developers.google.com/youtube/v3/determine_quota_cost) |
@@ -56,7 +68,7 @@ Ví dụ dưới đây mô tả video được studio cấp quyền chuyển ng�
 
 - **ID, ngày và điểm**. ID ổn định hoặc liên kết bài ổn định được dùng để nhận diện bài. Với Hot, ghi score là số hữu hạn lớn hơn hoặc bằng 0, cùng một cách tính cho cả feed. Mục thiếu điểm được bỏ qua. Nếu feed có bài nhưng tất cả đều thiếu điểm, lượt quét báo lỗi để quản trị viên sửa.
 - **Nội dung chữ**. title và content_text dùng trực tiếp để soạn bài. Nếu cung cấp HTML, hệ thống chuyển về văn bản. Với quy trình viết bài có gắn link, chỉ cần nội dung, ngày và URL bài.
-- **Video, ảnh, âm thanh**. mediaUrl dẫn đến tệp gốc. Có thể dùng attachments của JSON Feed với url và mime_type. imageUrl dùng cho ảnh đại diện hoặc tác vụ ảnh. stemUrl là tệp nhạc nền hoặc tiếng trò chơi đã tách lời thoại, do chủ nguồn cung cấp để ghép cùng giọng thuyết minh mới. Các liên kết chia sẻ YouTube, TikTok, Douyin và Threads do API trả về dùng để mở bài trên nền tảng. Bản gốc để dựng cần được cung cấp qua feed hoặc tệp workspace.
+- **Video, ảnh, âm thanh**. mediaUrl dẫn đến tệp gốc. Có thể dùng attachments của JSON Feed với url và mime_type. imageUrl dùng cho ảnh đại diện hoặc tác vụ ảnh. stemUrl là tệp nhạc nền hoặc tiếng trò chơi đã tách lời thoại, do chủ nguồn cung cấp để ghép cùng giọng thuyết minh mới. Với YouTube, Studio có thể dùng yt-dlp để lấy video từ liên kết. Với TikTok, Douyin và Threads, cấu hình feed hoặc gắn tệp gốc của chủ nguồn nếu API chỉ trả về liên kết trang xem.
 - **Phụ đề**. Mỗi cue chứa start và end theo giây, cùng text, xếp theo thời điểm bắt đầu. Nếu khai transcriptLanguage là vi, dùng văn bản tiếng Việt tại từng cue. Khi cần dịch từ tiếng khác, điền mã của tiếng đang nói. Transcript dạng đoạn văn cung cấp ngữ cảnh biên tập. Phụ đề đồng bộ cần cue hoặc một lượt nhận dạng giọng nói.
 - **Thông tin đăng nhập**. Nhập feedToken trong ô khóa riêng. Kênh Studio gửi Bearer token khi tải feed trên đúng origin ban đầu. Các tệp và stem được tải riêng. Máy chủ media cần phục vụ URL tải được qua HTTPS hoặc URL ký có thời hạn đủ cho bước dựng. Người có quyền xem dữ liệu nguồn có thể đọc URL đã ký.
 

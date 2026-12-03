@@ -183,6 +183,7 @@ async function save(v: FormValues) {
     <MediaControls
       v-model="form.media"
       :language-ai="usesLanguageAI"
+      :youtube="source?.type.startsWith('youtube_')"
       :capabilities="editMedia"
       @uploading="uploading = $event"
     />
