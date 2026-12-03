@@ -29,6 +29,20 @@ function matchesPost(url, id) {
     return false
   }
 }
+function unobscured(el) {
+  const doc = el.ownerDocument
+  if (
+    [...doc.querySelectorAll('dialog[open], [aria-modal="true"],[role="dialog"]')].some(
+      (d) => d.getClientRects().length && !d.contains(el),
+    )
+  )
+    return false
+  const rects = [...el.getClientRects()].filter((r) => r.height > 0 && r.width > 0)
+  return rects.some((r) => {
+    const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return !!hit && (hit === el || el.contains(hit) || hit.contains(el))
+  })
+}
 async function photograph(page, row, root, dir, index) {
   const link = parsePostLink(row.url || root, 'threads')
   if (!matchesPost(page.url(), link.id)) {
@@ -71,16 +85,7 @@ async function photograph(page, row, root, dir, index) {
       .waitFor({ state: 'attached', timeout: matchBudget })
       .catch(() => {})
   await match.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
-  if (
-    !(await match.evaluate((el) => {
-      const b = el.getBoundingClientRect(),
-        x = Math.max(0, Math.min(el.ownerDocument.defaultView.innerWidth - 1, b.x + b.width / 2)),
-        y = Math.max(0, Math.min(el.ownerDocument.defaultView.innerHeight - 1, b.y + b.height / 2))
-      const surface = el.ownerDocument.elementFromPoint(x, y)
-      return !!surface && (el === surface || el.contains(surface) || surface.contains(el))
-    }))
-  )
-    return
+  if (!(await match.evaluate(unobscured))) return
   const file = join(dir, 'threads-' + index + '.png')
   const region = await match.evaluate((el) => {
     const b = el.getBoundingClientRect(),
@@ -97,7 +102,9 @@ async function photograph(page, row, root, dir, index) {
       Math.min(w.innerHeight, b.bottom + below),
     ].map(Math.round)
   })
-  await page.screenshot({ path: file, animations: 'disabled', timeout: matchBudget })
+  const frame = await page.screenshot({ animations: 'disabled', timeout: matchBudget })
+  if (!matchesPost(page.url(), link.id) || !(await match.evaluate(unobscured))) return
+  await writeFile(file, frame)
   await writeFile(file + '.focus.json', JSON.stringify(region))
   return file
 }
@@ -170,10 +177,22 @@ export async function captureThreadScreens({
       for (const [i, row] of rows.entries()) {
         abort.throwIfAborted()
         if (paths[i]) continue
-        try {
-          paths[i] = (await photograph(page, row, root, dir, i)) || null
-        } catch {
-          abort.throwIfAborted()
+        const permalink = row.url ? parsePostLink(row.url, 'threads') : null
+        const author =
+          row.author || (permalink && new URL(permalink.url).pathname.split('/')[1].slice(1))
+        const rootReply = i && permalink && author ? { ...row, url: undefined, author } : null
+        const alternatives = rootReply
+          ? matchesPost(page.url(), parsePostLink(root, 'threads').id)
+            ? [rootReply, row]
+            : [row, rootReply]
+          : [row]
+        for (const candidate of alternatives) {
+          try {
+            paths[i] = (await photograph(page, candidate, root, dir, i)) || null
+          } catch {
+            abort.throwIfAborted()
+          }
+          if (paths[i]) break
         }
         if (!paths[i] && !i && !matchesPost(page.url(), parsePostLink(root, 'threads').id)) break
       }
