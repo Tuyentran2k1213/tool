@@ -76,6 +76,8 @@ test('two choices enable a daily Reel and reserve approval for the selected Page
   await expect(dialog).toBeHidden()
   const recipe = (await api('automation')).recipes[0]
   expect(recipe.enabled).toBe(true)
+  expect(recipe.aiProvider).toBe('none')
+  expect(recipe.media.aiOutro).toBe(false)
   expect(recipe.media.backgroundPlaylist).toEqual(['park-b', 'park-a'])
   expect(recipe.media.commentVoices).toEqual(['Trúc Ly', 'Hải Đăng'])
   expect(recipe.media.narratorVoice).toBe('Thiện Minh')
@@ -167,4 +169,44 @@ test('one-off builds a single draft, then exposes the existing workflow for edit
   await choose()
   await dialog.getByRole('button', { name: 'Sửa quy trình đã có' }).click()
   await expect(dialog.getByLabel('Tên', { exact: true })).toHaveValue(recipe.name)
+})
+
+test('daily Reel opts into a paired Hermes worker and its spoken outro', async ({ studio, page }) => {
+  const { api, a, src } = await setup(studio, page)
+  const url = (route) => studio.origin + '/api/' + route
+  const args = { sourceId: src.id, accountId: a.id, useAgent: true }
+  const missing = await page.request.post(url('automation/daily-threads'), { data: args })
+  expect(missing.status()).toBe(400)
+  const pairResponse = await page.request.post(url('devices/pair'), {
+    data: { name: 'Máy dựng Reel', accountIds: [] },
+  })
+  expect(pairResponse.status()).toBe(201)
+  const pair = await pairResponse.json()
+  const claim = await page.request.post(url('device-agent/claim'), { data: { code: pair.code } })
+  expect(claim.status()).toBe(201)
+  await api('automation/ai', {
+    provider: 'agent',
+    engine: 'hermes',
+    model: 'hermes-agent',
+    deviceId: pair.id,
+    limit: 4,
+  })
+  await page.goto(studio.origin + '/#automation/daily-threads')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Nguồn Threads', { exact: true }).selectOption(src.id)
+  await dialog.getByLabel('Facebook Page đích').selectOption(a.id)
+  const edit = dialog.getByRole('checkbox', { name: /Soạn tiêu đề và caption/ })
+  await expect(edit).not.toBeChecked()
+  await edit.check()
+  await dialog.getByRole('checkbox', { name: 'Dùng AI viết lời kết cho từng Reel' }).check()
+  await dialog.getByRole('button', { name: 'Kích hoạt quy trình' }).click()
+  await expect(dialog).toBeHidden()
+  const [recipe] = (await api('automation')).recipes
+  expect(recipe).toMatchObject({
+    aiProvider: 'agent',
+    rewriteAI: true,
+    approval: 'review',
+    media: { aiOutro: true },
+  })
+  expect(recipe.dailyBudget).toBeGreaterThan(0)
 })

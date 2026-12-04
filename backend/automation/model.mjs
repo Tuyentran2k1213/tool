@@ -145,6 +145,7 @@ function normalizeMedia(m) {
       screenMode: choice(m.screenMode || 'cards', ['cards', 'prefer', 'required'], 'ảnh giao diện'),
       music: choice(m.music || 'off', ['off', 'mix', ...Object.keys(musicTracks)], 'nhạc nền'),
       memes: m.memes === true,
+      aiOutro: m.aiOutro === true,
       outro: str(m.outro, 'lời kết', LIMIT.titleLength),
       layout: choice(m.layout || 'classic', ['classic', 'white', 'framed'], 'mẫu thẻ'),
       voiceMode: choice(

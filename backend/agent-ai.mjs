@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { fail } from './storage.mjs'
 
-export const agentEngines = ['ollama', 'lmstudio', 'codex', 'assisted']
+export const agentEngines = ['ollama', 'lmstudio', 'hermes', 'codex', 'assisted']
 const registries = new WeakMap()
 const AVAILABLE_MS = 30_000,
   COMPUTE_MS = 180_000,

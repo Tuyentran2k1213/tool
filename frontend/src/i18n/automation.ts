@@ -25,9 +25,19 @@ export const automationText = {
   assisted: 'Có người hỗ trợ · dùng ứng dụng Codex hoặc Claude của bạn',
   ollamaEngine: 'Tự động · Ollama cục bộ',
   lmstudioEngine: 'Tự động · LM Studio cục bộ',
+  hermesEngine: 'Tự động · Hermes Agent',
+  hermesSetup:
+    'Chạy Hermes Gateway trên máy đã ghép. Đặt API_SERVER_KEY cho gateway và worker trên máy này. Model là tên gateway công bố ở /v1/models, thường là hermes-agent. Mô hình và chi phí do bạn chọn trong Hermes.',
+  hermesGuide: 'Cách cài Hermes, chọn mô hình và kết nối worker',
+  editorialAI: 'Biên tập bằng AI (tùy chọn)',
+  editWithAgent: 'Soạn tiêu đề và caption bằng worker đã cấu hình',
+  agentOptional: 'Bạn có thể bật Hermes sau khi kết nối máy chạy AI.',
+  bindEditorialAgent: 'Mở Dịch vụ AI để thiết lập',
+  aiOutro: 'Dùng AI viết lời kết cho từng Reel',
+  aiOutroHelp: 'Thêm tối đa một lượt AI cho mỗi lần dựng. Câu kết tự nhập khi duyệt được ưu tiên.',
   codexEngine: 'Tự động · Codex CLI trên máy (gửi văn bản đến OpenAI)',
   agentSetup:
-    'Trên máy đã ghép, mở terminal trong thư mục chứa kenh-agent và device.json. Chạy lệnh bên dưới ở cửa sổ riêng trong khi dùng quy trình. Tham số model phải trùng tên model bạn đã tải và mở.',
+    'Trên máy đã ghép, mở terminal trong thư mục chứa kenh-agent và device.json. Chạy lệnh bên dưới ở cửa sổ riêng trong khi dùng quy trình. Tham số model cần trùng với cấu hình của dịch vụ đã chọn.',
   agentDesc:
     'Tác vụ văn bản được gửi tới máy đã ghép trong workspace. Studio đếm lượt yêu cầu; mức sử dụng thuê bao do ứng dụng trên máy báo.',
   workerMissing: 'Worker chưa sẵn sàng với cấu hình này.',

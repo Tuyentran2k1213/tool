@@ -30,9 +30,9 @@ async function submit(values: FormValues) {
     :validation-schema="schema"
     :initial-values="initial"
     @submit="submit"
-    v-slot="{ errors, isSubmitting, submitCount, values }"
+    v-slot="{ errors, isSubmitting, submitCount, values, setFieldValue }"
   >
-    <slot :values="values" />
+    <slot :values="values" :set-field-value="setFieldValue" />
     <p v-if="error" role="alert" class="form-error">{{ error }}</p>
     <div v-if="submitCount && Object.keys(errors).length" role="alert" class="form-error">
       <p v-for="(message, key) in errors" :key="key">{{ message }}</p>

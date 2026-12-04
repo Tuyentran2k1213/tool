@@ -15,6 +15,7 @@ const emit = defineEmits<{
   saved: [message: string]
   source: [item?: AutomationState['sources'][number]]
   accounts: []
+  providers: []
   edit: [recipe: Recipe]
 }>()
 const custom = ref<ReelStyle>({
@@ -23,6 +24,8 @@ const custom = ref<ReelStyle>({
   voiceMode: 'rotate',
   commentCount: 20,
 })
+const agentConfig = computed(() => props.model.aiConfigs.find((c) => c.provider === 'agent'))
+const useAgent = ref(false)
 const runMode = ref<'daily' | 'once'>('daily')
 const rank = ref<Rank>('hot')
 const time = ref('08:00')
@@ -71,6 +74,7 @@ const save = useMutation({
       sourceId: source.value,
       accountId: page.value,
       style: custom.value,
+      useAgent: useAgent.value,
       runMode: runMode.value,
       time: time.value,
       rank: rank.value,
@@ -157,6 +161,20 @@ const save = useMutation({
           />
         </div>
       </details>
+      <fieldset class="subform stack">
+        <legend>{{ m.editorialAI }}</legend>
+        <label v-if="agentConfig" class="checkline"
+          ><input v-model="useAgent" type="checkbox" />{{ m.editWithAgent }} ·
+          {{ agentConfig.engine }} / {{ agentConfig.model }}</label
+        >
+        <template v-else
+          ><small>{{ m.agentOptional }}</small
+          ><UiButton @click="emit('providers')">{{ m.bindEditorialAgent }}</UiButton></template
+        >
+        <label v-if="useAgent && agentConfig" class="checkline"
+          ><input v-model="custom.aiOutro" type="checkbox" />{{ m.aiOutro }}</label
+        >
+      </fieldset>
       <ReelStyleControls
         :settings="style"
         :catalog="model.reelStudio"

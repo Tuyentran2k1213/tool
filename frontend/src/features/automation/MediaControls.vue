@@ -67,6 +67,12 @@ function region(mode: string) {
       >
       <template v-if="media.template === 'thread_comments'">
         <p class="hint">{{ m.threadHelp }}</p>
+        <template v-if="languageAi"
+          ><label class="checkline"
+            ><input v-model="media.aiOutro" type="checkbox" />{{ m.aiOutro }}</label
+          >
+          <small v-if="media.aiOutro">{{ m.aiOutroHelp }}</small></template
+        >
         <ReelStyleControls
           :settings="media"
           :catalog="studioStyle"

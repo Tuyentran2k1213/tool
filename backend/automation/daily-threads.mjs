@@ -2,7 +2,7 @@ import { fail, str } from '../storage.mjs'
 import { numericId } from '../providers/transport.mjs'
 import { commentLimit, selectComments } from '../sources/thread-script.mjs'
 import { hasRankedThreads, threadsFeed } from '../sources/ranked-threads.mjs'
-import { nextCheck } from './model.mjs'
+import { nextCheck, POLICY } from './model.mjs'
 import { dailyStyle } from '../../media-worker/reel-style.mjs'
 
 export const dailyPostTime = (now) => nextCheck(now, { frequency: 'daily', time: '19:00' })
@@ -32,14 +32,15 @@ export function installDailyThreads(wid, input, repo, channels, db) {
     rank: input.rank ?? 'hot',
     itemsPerRun: 1,
     approval: 'review',
-    aiProvider: 'none',
-    rewriteAI: false,
-    dailyBudget: 0,
+    aiProvider: input.useAgent === true ? 'agent' : 'none',
+    rewriteAI: input.useAgent === true,
+    dailyBudget: input.useAgent === true ? POLICY.recipeDefault : 0,
     targets: [{ accountId: page.id, format: 'reel', mode }],
     media: {
       screenMode: input.style?.screenMode ?? dailyStyle.screenMode,
       music: input.style?.music ?? dailyStyle.music,
       memes: input.style?.memes ?? dailyStyle.memes,
+      aiOutro: input.useAgent === true && input.style?.aiOutro === true,
       outro: input.style?.outro ?? dailyStyle.outro,
       enabled: true,
       template: 'thread_comments',

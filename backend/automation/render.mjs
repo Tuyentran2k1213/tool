@@ -6,7 +6,7 @@ import { LIMIT } from '../policy.mjs'
 import { defaultHeight } from '../media-pipeline.mjs'
 import { isImport, parsePostLink, platformOf, linkPlatforms } from '../sources/conversation-links.mjs'
 import { parseReplies, selectComments } from '../sources/thread-script.mjs'
-import { translateCues } from './ai.mjs'
+import { draftReelOutro, translateCues } from './ai.mjs'
 import { readVietnameseSrt } from './subtitles.mjs'
 import { chooseMusic } from '../../media-worker/reel-style.mjs'
 
@@ -83,7 +83,11 @@ export async function renderMedia({ ai, ctx, item, source, media, deps, created 
       if (options.stickerId && !sticker) fail(404, 'Ảnh nhãn dán đã bị xóa.')
       const outputPath = join(dir, 'thread.mp4'),
         subtitlePath = join(dir, 'thread.srt')
-      const outro = item.reelOutro ?? options.outro ?? '',
+      const outro =
+          item.reelOutro ??
+          (options.aiOutro && ctx.recipe.aiProvider !== 'none'
+            ? await draftReelOutro(ai, ctx, topic, rows)
+            : (options.outro ?? '')),
         music = chooseMusic(options.music, ctx.runId)
       const screenRows = [{ url: item.url, text: topic, screenshotUrl: item.screenshotUrl }, ...rows]
       const shouldCapture = pid === 'threads' && ['prefer', 'required'].includes(options.screenMode)

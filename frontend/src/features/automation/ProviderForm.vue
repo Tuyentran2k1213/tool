@@ -13,10 +13,22 @@ const props = defineProps<{ provider: Provider; config?: ProviderConfig; devices
 const engine = ref(props.config?.engine || 'ollama')
 const deviceId = ref(props.config?.deviceId || '')
 const machine = computed(() => props.devices?.find((d) => d.id === deviceId.value))
-const exampleModel = computed(() =>
-  engine.value === 'assisted' ? 'manual' : engine.value === 'codex' ? 'default' : 'qwen3:4b',
-)
+const examples: Record<string, string> = {
+  assisted: 'manual',
+  codex: 'default',
+  hermes: 'hermes-agent',
+  ollama: 'qwen3:4b',
+}
+const exampleModel = computed(() => examples[engine.value] || 'ten-model')
 const emit = defineEmits<{ saved: [] }>()
+function chooseEngine(event: Event, setFieldValue: (field: string, value: string) => void) {
+  const selected = (event.target as HTMLSelectElement).value
+  engine.value = selected
+  setFieldValue(
+    'model',
+    selected === props.config?.engine ? props.config.model : examples[selected] || '',
+  )
+}
 function workerCommand(value: unknown) {
   const model = typeof value === 'string' && /^[\w./:-]+$/.test(value) ? value : exampleModel.value
   return [
@@ -52,7 +64,7 @@ async function save(v: FormValues) {
     :schema="schema"
     :save="save"
     :initial="{ model: config?.model || '', limit: config?.limit || 20 }"
-    v-slot="{ values }"
+    v-slot="{ values, setFieldValue }"
     ><p class="notice">
       {{ provider.id === 'agent' ? m.agentDesc : provider.local ? m.localAI : m.needsKey }}
     </p>
@@ -66,14 +78,24 @@ async function save(v: FormValues) {
         </select></UiField
       >
       <UiField :label="m.workerEngine"
-        ><select v-model="engine">
+        ><select :value="engine" @change="chooseEngine($event, setFieldValue)">
           <option value="ollama">{{ m.ollamaEngine }}</option>
           <option value="lmstudio">{{ m.lmstudioEngine }}</option>
+          <option value="hermes">{{ m.hermesEngine }}</option>
           <option value="codex">{{ m.codexEngine }}</option>
           <option value="assisted">{{ m.assisted }}</option>
         </select></UiField
       >
       <p>{{ m.agentSetup }}</p>
+      <template v-if="engine === 'hermes'"
+        ><p class="hint">{{ m.hermesSetup }}</p>
+        <a
+          href="https://github.com/Tuyentran2k1213/tool/blob/main/docs/HERMES.md"
+          target="_blank"
+          rel="noreferrer"
+          >{{ m.hermesGuide }}</a
+        >
+      </template>
       <code>{{ workerCommand(values.model) }}</code>
       <p role="status">
         {{

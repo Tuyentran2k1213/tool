@@ -292,6 +292,22 @@ export async function rewrite(ai, ctx, item, targets) {
     },
   })
 }
+export async function draftReelOutro(ai, ctx, topic, rows) {
+  const answer = await ai.ask({
+    ...ctx,
+    system:
+      TRUST +
+      ' Viết một hoặc hai câu kết tự nhiên bằng tiếng Việt cho Reel. Tôn trọng cách viết của Page và ý kiến trong nguồn. Không bịa thêm sự kiện. Trả {"outro":"..."} với tối đa 240 ký tự.',
+    data: {
+      topic: topic.slice(0, EDITORIAL_LENGTH),
+      comments: rows.map((r) => r.text.slice(0, CUE_LENGTH)),
+      page: ctx.brand,
+      instructions: ctx.recipe.targets.map((t) => t.instruction || ''),
+    },
+    validate: (v) => ({ outro: str(v.outro, 'lời kết', LIMIT.titleLength, true) }),
+  })
+  return answer.outro
+}
 export async function translateCues(ai, ctx, cues, lang) {
   if (!cues?.length || cues.length > POLICY.maxCues)
     fail(400, 'Thiếu phụ đề có mốc thời gian hoặc video vượt giới hạn số đoạn.')

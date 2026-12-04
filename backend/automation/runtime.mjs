@@ -671,6 +671,8 @@ export function createAutomation({
         tx(db, () => {
           if (b.runMode !== undefined && !['once', 'daily'].includes(b.runMode))
             fail(400, 'Chế độ chạy không hợp lệ.')
+          if (b.useAgent === true && !ai.list(wid).some((p) => p.provider === 'agent'))
+            fail(400, 'Cấu hình AI trên máy agent đã ghép trước khi bật biên tập.')
           const installed = installDailyThreads(wid, b, repo, channels, db)
           pageTopics.seed(wid, b.accountId)
           if (b.runMode === 'once' && !installed.existing) enqueue(wid, installed.id, true)
@@ -697,7 +699,14 @@ export function createAutomation({
           fail(409, 'Bản dựng đã đổi. Mở lại kết quả hiện tại.')
         const src = JSON.parse(j.src),
           outro = str(b.outro, 'lời kết', LIMIT.titleLength)
-        if (outro === (src.reelOutro ?? spec.media.outro ?? '')) return { id: j.id }
+        if (
+          outro ===
+          (JSON.parse(j.targets || '[]')[0]?.reelStyle?.outro ??
+            src.reelOutro ??
+            spec.media.outro ??
+            '')
+        )
+          return { id: j.id }
         db.prepare('INSERT OR IGNORE INTO auto_review_holds VALUES(?)').run(j.id)
         db.prepare("UPDATE auto_items SET src=?,status='queued',detail=?,updatedAt=? WHERE id=?").run(
           JSON.stringify({ ...src, reelOutro: outro }),

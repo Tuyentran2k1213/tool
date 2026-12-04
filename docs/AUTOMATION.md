@@ -19,6 +19,7 @@ Trong **Tự động hóa → Quy trình → Biên tập và đăng**, công t�
 | --- | --- | --- |
 | Ollama | `ai ollama qwen3:4b` | Tải model trên máy và bật Ollama ở cổng 11434 |
 | LM Studio | `ai lmstudio ten-model` | Bật Local Server ở cổng 1234, nhập tên model mà server công bố |
+| Hermes Agent | `ai hermes hermes-agent` | Gateway trên máy đã ghép, khóa cục bộ và tên do `/v1/models` công bố. [Thiết lập Hermes](HERMES.md) |
 | Codex CLI | `ai codex default` | Cài Codex CLI hiện hành trong PATH và đăng nhập bằng tài khoản của chủ máy. Mỗi yêu cầu chạy trong thư mục tạm với công cụ tắt. Văn bản được gửi đến OpenAI và dùng hạn mức tài khoản |
 | Có người hỗ trợ | `ai assisted manual` | Agent tạo `prompt.txt` cho ứng dụng cá nhân (ví dụ Claude Pro) và chờ bạn lưu `answer.json` cùng thư mục trong bốn phút |
 

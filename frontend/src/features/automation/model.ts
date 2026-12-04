@@ -78,6 +78,7 @@ export interface ReelStyle {
   screenMode?: 'cards' | 'prefer' | 'required'
   music?: string
   memes?: boolean
+  aiOutro?: boolean
   outro?: string
 }
 export interface StyleCatalog {

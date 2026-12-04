@@ -368,6 +368,7 @@ const usesSlots = (id: string) =>
       @saved="saved"
       @source="(s) => (modal = { kind: 'source', source: s, dailySetup: true })"
       @accounts="emit('accounts')"
+      @providers="useTab('providers')"
     /><SourceForm
       v-else-if="modal.kind === 'source' && admin"
       :model="data"

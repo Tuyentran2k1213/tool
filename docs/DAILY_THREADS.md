@@ -8,6 +8,8 @@
 4. Trong **Nền, giọng và lịch chạy**, chọn **Tự chạy mỗi ngày** hoặc **Chỉ dựng một Reel ngay**. Với chế độ hằng ngày bấm **Kích hoạt quy trình**. Mặc định mỗi ngày lúc **08:00 giờ Việt Nam**, Studio đọc bài trong 24 giờ qua. Để thử trước, chọn **Chạy ngay**. Mỗi quy trình nhận tối đa một chủ đề mỗi ngày. Việc bật lại cùng một cặp nguồn và Page trả về quy trình đã có.
 5. Trong **Kết quả chạy → Duyệt kết quả**, mở video để nghe, xem số bình luận, nền Minecraft và số ảnh gốc thực sự dùng. Sửa mô tả và giờ nếu cần. Muốn đổi lời cuối cho riêng bài này, nhập **Sửa lời kết riêng cho video này → Dựng lại với lời kết này**. Khi video dựng xong, mở bản mới, xem lại rồi bấm **Duyệt và đưa vào lịch → Xác nhận duyệt**. Giờ đề xuất là 19:00 giờ Việt Nam gần nhất còn ở tương lai. Khi bạn chưa duyệt, bài vẫn nằm trong danh sách chờ.
 
+Trong **Biên tập bằng AI (tùy chọn)**, bật worker đã cấu hình để soạn tiêu đề và caption. Bật thêm **Dùng AI viết lời kết cho từng Reel** nếu muốn tạo câu kết từ chủ đề và những bình luận được chọn. Khi duyệt, bạn có thể sửa câu kết và dựng lại. [Thiết lập Hermes](HERMES.md)
+
 ## Chọn nền, giọng và thứ tự bài
 
 - **Một Reel hoặc theo lịch.** Chọn **Chỉ dựng một Reel ngay** để gửi một lượt vào hàng đợi và giữ lịch tự động ở trạng thái tắt. Với lịch hằng ngày, đặt giờ Việt Nam rồi chọn ưu tiên bài nổi bật, mới nhất, cũ nhất hoặc ngẫu nhiên trong các bài nguồn trả về trong 24 giờ. Có thể đặt tối đa 10 hoặc 20 bình luận. Reel vẫn qua bước duyệt. Nếu cặp nguồn và Page đã có quy trình, bấm **Sửa quy trình đã có** để đổi thiết lập.
