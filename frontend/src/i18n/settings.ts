@@ -1,4 +1,10 @@
 export const settingsText = {
+  installRoot: 'Ổ hoặc thư mục cài agent',
+  installRootHelp:
+    'Để trống để dùng thư mục mặc định. Có thể nhập D:/, E:/Công cụ hoặc /Volumes/Data. Studio tạo thư mục riêng cho từng máy ghép.',
+  toolLocation:
+    'OpenClaw cài mới mặc định nằm cùng ổ với agent. Để dùng ổ riêng cho OpenClaw, đặt KENH_TOOLS_DIR trên máy trước khi chạy agent.',
+  qwenLocation: 'Chọn ổ riêng cho Qwen4 và llama.cpp',
   localCommands: 'Lệnh chạy trên máy đã ghép',
   system: 'Hệ điều hành của máy đăng bài',
   command: 'Thao tác trên máy',

@@ -18,9 +18,48 @@ import (
 
 var versionNumber = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+(?:[-+.][a-zA-Z0-9.-]+)?`)
 
+// Installed commands and their state live with the paired binary by default.
+func openClawDir() (string, error) {
+	state, err := statePath()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(state)
+	if root := os.Getenv("KENH_TOOLS_DIR"); root != "" {
+		if !filepath.IsAbs(root) {
+			return "", errors.New("KENH_TOOLS_DIR cần đường dẫn tuyệt đối")
+		}
+		return filepath.Join(root, "KenhStudio", filepath.Base(dir), "openclaw"), nil
+	}
+	return filepath.Join(dir, "tools", "openclaw"), nil
+}
+
+func installedOpenClaw(ctx context.Context, dir string, args ...string) (*exec.Cmd, error) {
+	entry := filepath.Join(dir, "node_modules", "openclaw", "openclaw.mjs")
+	if _, err := os.Stat(entry); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, "node", append([]string{entry}, args...)...)
+	state := filepath.Join(dir, "state")
+	cmd.Env = append(os.Environ(), "OPENCLAW_HOME="+dir, "OPENCLAW_STATE_DIR="+state, "OPENCLAW_CONFIG_PATH="+filepath.Join(state, "openclaw.json"), "OPENCLAW_WORKSPACE_DIR="+filepath.Join(dir, "workspace"))
+	return cmd, nil
+}
+
 // Load the actual executable or Node entry point. Never pass a draft or a job
 // field through cmd.exe, PowerShell, or a POSIX shell.
 func cli(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+	if name == "openclaw" {
+		dir, err := openClawDir()
+		if err != nil {
+			return nil, err
+		}
+		if cmd, err := installedOpenClaw(ctx, dir, args...); cmd != nil || err != nil {
+			return cmd, err
+		}
+	}
 	if runtime.GOOS != "windows" {
 		p, err := exec.LookPath(name)
 		if err != nil {
@@ -95,10 +134,17 @@ func setupOpenClaw(ctx context.Context) error {
 		if !nodeCompatible(ctx) {
 			return errors.New("OpenClaw cần Node phù hợp. Xem https://docs.openclaw.ai/install/node rồi chạy setup-openclaw. Agent vẫn nhận lịch độc lập")
 		}
-		if !confirm("Cài OpenClaw bằng npm vào tài khoản hệ điều hành hiện tại và mở bước cấu hình?") {
+		dir, err := openClawDir()
+		if err != nil {
+			return err
+		}
+		if !confirm("Cài OpenClaw bằng npm vào " + dir + " và mở bước cấu hình?") {
 			return errors.New("đã bỏ qua cài OpenClaw")
 		}
-		cmd, err := cli(ctx, "npm", "install", "-g", "openclaw@latest", "--allow-scripts=openclaw")
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+		cmd, err := cli(ctx, "npm", "install", "--prefix", dir, "--cache", filepath.Join(dir, "npm-cache"), "--no-save", "openclaw@latest", "--allow-scripts=openclaw")
 		if err != nil {
 			return errors.New("cần npm trong PATH để cài OpenClaw")
 		}

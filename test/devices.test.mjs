@@ -50,6 +50,38 @@ function seed(db, expires = Date.now() + 60000) {
   return code
 }
 
+test('pairing keeps the selected installation folder across claim and rejects invalid paths', (t) => {
+  const { route } = setup(t)
+  for (const root of [
+    '../tmp',
+    'D:/../x',
+    'D:relative',
+    "D:/a'b",
+    '/tmp/$HOME',
+    'C:/CON',
+    '//server/share',
+  ]) {
+    assert.equal(
+      route('POST', '/api/devices/pair', { body: { name: 'Invalid', installRoot: root } }).status,
+      400,
+    )
+  }
+  for (const [root, normalized, platform, folder] of [
+    ['D:', 'D:\\', 'windows', 'D:\\KenhStudio\\agents\\'],
+    ['E:/Công cụ', 'E:\\Công cụ', 'windows', 'E:\\Công cụ\\KenhStudio\\agents\\'],
+    ['/Volumes/Data Drive', '/Volumes/Data Drive', 'unix', '/Volumes/Data Drive/kenh-studio/agents/'],
+  ]) {
+    const pair = route('POST', '/api/devices/pair', { body: { name: 'Laptop', installRoot: root } })
+    assert.equal(pair.status, 201)
+    const { id, code } = pair.data
+    assert.ok(pair.data[platform].includes(folder + id))
+    assert.equal(route('POST', '/api/device-agent/claim', { body: { code } }).status, 201)
+    const device = route('GET', '/api/devices').data.devices.find((d) => d.id === id)
+    assert.equal(device.installRoot, normalized)
+    assert.ok(device.directories[platform].includes(folder + id))
+  }
+})
+
 test('AI worker cannot serve a foreign workspace; cancellation and revoke invalidate an in-flight result', async (t) => {
   const { db, route } = setup(t)
   const { data: d } = route('POST', '/api/device-agent/claim', { body: { code: seed(db) } })

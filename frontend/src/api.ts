@@ -61,6 +61,8 @@ export interface Post {
   targets: Target[]
 }
 export interface Device {
+  installRoot?: string
+  directories?: { windows: string; unix: string }
   id: Id
   name: string
   online: boolean

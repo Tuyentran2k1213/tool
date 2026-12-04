@@ -22,6 +22,10 @@ Dùng tên miền HTTPS có chứng chỉ được máy trạm tin cậy, đặt
 4. Giữ tiến trình chạy để nhận bài mới. Theo dõi tên tài khoản, loại bài và ID in ra trong terminal. Trong bảng điều khiển, mở bài, kiểm tra tài khoản đích, hoàn tất thao tác đăng và xác nhận kết quả. Nếu hai máy cùng nhận một tài khoản, cả hai có thể thấy cùng một lời nhắc. Hãy phân công một người hoàn tất bài đó.
 5. Có thể chỉnh các tài khoản được phép trên máy đã ghép. Chọn thu hồi trong bảng điều khiển khi đổi người vận hành hoặc mất máy. Quyền truy cập chấm dứt từ yêu cầu kế tiếp. Việc hạ quyền hoặc xóa thành viên sở hữu máy khỏi nhóm cũng chặn yêu cầu của agent.
 
+Ở **Máy kết nối → Ghép nối máy → Ổ hoặc thư mục cài agent**, nhập ổ như `D:` hoặc thư mục như `E:/Công cụ`, `/Volumes/Data` rồi tạo lệnh ghép. Chạy lệnh trên máy đích bằng tài khoản hệ điều hành của bạn. Hãy chọn thư mục riêng mà chỉ bạn có quyền ghi, vì nơi này chứa thông tin ghép máy. Studio tạo thư mục riêng theo ID máy và dùng cùng đường dẫn khi bạn mở lại lệnh chạy. Khi để trống, Studio dùng vị trí mặc định bên dưới.
+
+OpenClaw do agent cài mới nằm trong `tools/openclaw` bên cạnh agent, gồm gói npm, cache tải, cấu hình và workspace của OpenClaw. Để đặt bộ công cụ này trên một ổ khác, đặt biến môi trường người dùng `KENH_TOOLS_DIR` thành đường dẫn tuyệt đối trước khi chạy agent và giữ cùng giá trị cho những lần chạy sau. Nếu máy đã có OpenClaw trong PATH, agent có thể dùng bản đã cài. Với Qwen4, chọn ổ mô hình và llama.cpp riêng theo [hướng dẫn Qwen4](QWEN4.md).
+
 Mỗi bản ghép nằm ở một thư mục theo ID thiết bị. Trên Windows, xem `%LOCALAPPDATA%\KenhStudio\agents\<device-id>`. Trên Linux/macOS, xem `~/.local/share/kenh-studio/agents/<device-id>`. Trên máy dùng chung, mỗi người nên dùng tài khoản hệ điều hành của mình. Có thể phân công một hoặc nhiều kênh cho một máy. Phần đăng thủ công có thể dùng hồ sơ trình duyệt riêng cho từng chủ kênh để tránh đăng nhầm.
 
 ## Đăng bằng phiên Chrome trên máy

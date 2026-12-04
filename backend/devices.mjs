@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { installRoot, deviceLocation } from './device-location.mjs'
 import { browserHandoff, initHandoffs } from './device-handoff.mjs'
 import { agentAIRequest, agentStatus, forgetAgent } from './agent-ai.mjs'
 
@@ -26,12 +27,21 @@ export function initDevices(db) {
     );
     CREATE INDEX IF NOT EXISTS agent_devices_owner ON agent_devices(workspace_id, owner_id);
   `)
+  if (
+    !db
+      .prepare('PRAGMA table_info(agent_devices)')
+      .all()
+      .some((c) => c.name === 'install_root')
+  )
+    db.exec("ALTER TABLE agent_devices ADD COLUMN install_root TEXT NOT NULL DEFAULT ''")
 }
 
 function view(row, now) {
   return {
     id: row.id,
     name: row.name,
+    installRoot: row.install_root,
+    directories: deviceLocation(row.id, row.install_root),
     platform: row.platform,
     openClawVersion: row.openclaw_version,
     accountIds: JSON.parse(row.account_ids),
@@ -88,7 +98,8 @@ export function deviceArtifact(path) {
   return existsSync(file) ? file : null
 }
 
-function commands(origin, id, code, installOpenClaw, configureBrowser) {
+function commands(origin, id, code, installOpenClaw, configureBrowser, root) {
+  const dirs = deviceLocation(id, root)
   let sums
   try {
     sums = JSON.parse(readFileSync(new URL('../agent/dist/checksums.json', import.meta.url), 'utf8'))
@@ -106,7 +117,7 @@ function commands(origin, id, code, installOpenClaw, configureBrowser) {
   const args = `connect --server '${origin}' --code '${code}'${extra}`
   const windows = [
     "$ErrorActionPreference = 'Stop'",
-    `$agentDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'KenhStudio\\agents\\${id}'`,
+    '$agentDir = ' + dirs.windows,
     '[void](New-Item -ItemType Directory -Path $agentDir -Force)',
     "$agentFile = Join-Path $agentDir 'kenh-agent.exe'",
     '$cpu = if ($env:PROCESSOR_ARCHITEW6432) {$env:PROCESSOR_ARCHITEW6432} else {$env:PROCESSOR_ARCHITECTURE}',
@@ -117,7 +128,7 @@ function commands(origin, id, code, installOpenClaw, configureBrowser) {
   ].join('; ')
   const unix = [
     'umask 077',
-    `agent_dir="$HOME/.local/share/kenh-studio/agents/${id}"`,
+    'agent_dir=' + dirs.unix,
     'mkdir -p "$agent_dir"',
     'case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo \'Unsupported CPU\'; false;; esac',
     'case "$(uname -s)" in Linux) os=linux;; Darwin) os=darwin;; *) echo \'Unsupported OS\'; false;; esac',
@@ -231,6 +242,12 @@ export function deviceRoute(args) {
       return fail(400, 'Tên máy cần từ 1 đến 80 ký tự.')
     const accountIds = validateAccountIds(db, body?.accountIds ?? [], user.workspaceId)
     if (!accountIds) return fail(400, 'Danh sách tài khoản không hợp lệ.')
+    const root = installRoot(body?.installRoot)
+    if (root === null)
+      return fail(
+        400,
+        'Nhập đường dẫn tuyệt đối, ví dụ D:/Studio hoặc /Volumes/Data. Dùng chữ, số, dấu cách, chấm, gạch ngang hoặc gạch dưới.',
+      )
     const base = safeOrigin(origin)
     if (!base) return fail(400, 'Cấu hình URL HTTPS của máy chủ trước khi ghép máy từ xa.')
     const code = randomBytes(codeBytes).toString('base64url')
@@ -242,14 +259,15 @@ export function deviceRoute(args) {
       code,
       body?.installOpenClaw === true,
       body?.configureBrowser === true,
+      root,
     )
     if (!scripts)
       return fail(503, 'Chưa có bộ cài agent. Trên máy chủ, chạy node agent/build.mjs rồi thử lại.')
     db.prepare('DELETE FROM agent_devices WHERE code_hash IS NOT NULL AND expires_at<=?').run(now)
     db.prepare(
-      `INSERT INTO agent_devices(id,workspace_id,owner_id,name,code_hash,expires_at,created_at,account_ids)
-      VALUES(?,?,?,?,?,?,?,?)`,
-    ).run(id, ...scope, name, hash(code), expiresAt, now, JSON.stringify(accountIds))
+      `INSERT INTO agent_devices(id,workspace_id,owner_id,name,code_hash,expires_at,created_at,account_ids,install_root)
+      VALUES(?,?,?,?,?,?,?,?,?)`,
+    ).run(id, ...scope, name, hash(code), expiresAt, now, JSON.stringify(accountIds), root)
     return ok({ id, code, expiresAt: iso(expiresAt), ...scripts }, 201)
   }
   const match = /^\/api\/devices\/([0-9a-f-]{36})$/.exec(path)

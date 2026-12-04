@@ -11,10 +11,20 @@ import CopyValue from './CopyValue.vue'
 import SaveForm from './SaveForm.vue'
 const props = defineProps<{ mode: 'invite' | 'device'; state: State; device?: Device }>()
 const emit = defineEmits<{ saved: []; refresh: [] }>()
-const os = ref<'windows' | 'unix'>('windows'),
+const os = ref<'windows' | 'unix'>(
+    (props.device?.platform && props.device.platform !== 'windows') ||
+      props.device?.installRoot?.startsWith('/')
+      ? 'unix'
+      : 'windows',
+  ),
   expires = ref(''),
   inviteUrl = ref('')
 const commands = ref<{ windows: string; unix: string } | null>(null)
+const installRoot = ref('')
+const customOS = computed(() => {
+  const root = props.device?.installRoot || installRoot.value.trim()
+  return root ? (root.startsWith('/') ? 'unix' : 'windows') : null
+})
 const accountIds = ref(asIds(props.device?.accountIds)),
   openClaw = ref(false),
   browser = ref(false)
@@ -32,12 +42,11 @@ const deviceCommand = ref<'configure-browser' | 'run' | 'setup-openclaw'>('confi
 const localCommand = computed(() => {
   const id = String(props.device?.id || '')
   if (!/^[a-f0-9-]{36}$/.test(id)) return ''
+  const dirs = props.device?.directories
+  if (!dirs) return ''
   return os.value === 'windows'
-    ? '& (Join-Path $env:LOCALAPPDATA "KenhStudio/agents/' +
-        id +
-        '/kenh-agent.exe") ' +
-        deviceCommand.value
-    : '"$HOME/.local/share/kenh-studio/agents/' + id + '/kenh-agent" ' + deviceCommand.value
+    ? '& (Join-Path ' + dirs.windows + " 'kenh-agent.exe') " + deviceCommand.value
+    : dirs.unix + '/kenh-agent ' + deviceCommand.value
 })
 async function save(v: FormValues) {
   if (props.mode === 'invite') {
@@ -53,9 +62,11 @@ async function save(v: FormValues) {
     await request('devices/' + props.device.id, { accountIds: accountIds.value }, 'PATCH')
     emit('saved')
   } else {
+    if (customOS.value) os.value = customOS.value
     const r = await request<{ windows: string; unix: string; expiresAt: string }>('devices/pair', {
       name: read(v, 'name'),
       accountIds: accountIds.value,
+      ...(installRoot.value.trim() ? { installRoot: installRoot.value.trim() } : {}),
       installOpenClaw: openClaw.value,
       ...(browser.value ? { configureBrowser: true } : {}),
     })
@@ -68,7 +79,7 @@ async function save(v: FormValues) {
 <template>
   <div v-if="output" class="stack">
     <p>{{ commands ? t.pairHelp2 : t.inviteHint }}</p>
-    <div v-if="commands" class="seg">
+    <div v-if="commands && !customOS" class="seg">
       <button type="button" :class="{ active: os === 'windows' }" @click="os = 'windows'">
         {{ t.windows }}
       </button>
@@ -100,7 +111,7 @@ async function save(v: FormValues) {
       <details v-if="device && localCommand">
         <summary>{{ m.localCommands }}</summary>
         <UiField :label="m.system"
-          ><select v-model="os">
+          ><select v-model="os" :disabled="Boolean(customOS)">
             <option value="windows">{{ t.windows }}</option>
             <option value="unix">{{ t.unix }}</option>
           </select></UiField
@@ -117,6 +128,10 @@ async function save(v: FormValues) {
       <UiField v-if="!device" :label="t.name"
         ><Field name="name" required :maxlength="limit.device"
       /></UiField>
+      <UiField v-if="!device" :label="m.installRoot" :hint="m.installRootHelp">
+        <input v-model="installRoot" name="installRoot" maxlength="200" />
+      </UiField>
+      <p v-if="device?.installRoot" class="hint">{{ m.installRoot }} · {{ device.installRoot }}</p>
       <fieldset class="subform stack">
         <legend>{{ t.selectAccounts }}</legend>
         <p class="hint">{{ t.pairEmpty }}</p>
@@ -130,6 +145,15 @@ async function save(v: FormValues) {
       <label v-if="!device" class="checkline"
         ><input v-model="openClaw" type="checkbox" />{{ t.claw }}</label
       >
+      <div v-if="!device" class="stack">
+        <small>{{ m.toolLocation }}</small>
+        <a
+          href="https://github.com/Tuyentran2k1213/tool/blob/main/docs/QWEN4.md"
+          target="_blank"
+          rel="noreferrer"
+          >{{ m.qwenLocation }}</a
+        >
+      </div>
     </template>
   </SaveForm>
 </template>

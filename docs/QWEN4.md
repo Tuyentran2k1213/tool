@@ -9,6 +9,10 @@ Studio gửi tác vụ biên tập tới máy đã ghép. Máy chạy mô hình 
 - **llama.cpp** có thể chia trọng số giữa GPU và RAM, đồng thời đọc bảng n-gram từ SSD. Unsloth mô tả cấu hình 18 GB RAM cho bản 3-bit với cách nạp phù hợp. Với máy đang dùng bộ nhớ cho phần mềm khác, có thể thử UD-IQ1_S. Hai tệp của bản này chiếm khoảng 21,3 GB trên ổ đĩa. Bản nén mạnh có thể giảm chất lượng câu chữ. Hãy nghe và duyệt Reel mẫu trước khi kích hoạt lịch. [Bản GGUF và hướng dẫn Unsloth](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
 - Qwen phát hành trọng số theo Apache 2.0. Khi đọc cấu hình, A3B chỉ số tham số hoạt động mỗi token. Bộ nhớ còn phụ thuộc phiên bản nén, độ dài ngữ cảnh, số yêu cầu song song và bộ nhớ trống. [Công bố của Qwen](https://huggingface.co/Qwen/Qwen4-35B-A3B)
 
+## Chọn ổ cho mô hình và llama.cpp trên Windows x64
+
+Tải hai tệp [install-qwen4.ps1](../scripts/install-qwen4.ps1) và [start-qwen4.ps1](../scripts/start-qwen4.ps1) vào cùng một thư mục. Trong PowerShell, chạy `.\install-qwen4.ps1 -InstallRoot 'E:\AI Tools'`, hoặc bỏ tham số để nhập ổ khi chạy. Bộ cài lưu cả llama.cpp và hai tệp GGUF trong thư mục con `kenh-qwen4`, kiểm tra SHA-256 rồi in lệnh mở mô hình. Riêng hai tệp trọng số chiếm 21,3 GB. Chọn lại cùng nơi để dùng những tệp đã tải. Laptop hiện tại đã có bộ này ở `D:\tools\kenh-qwen4`. Có thể chọn ổ cho agent Studio riêng khi ghép máy.
+
 ## Windows với llama.cpp
 
 1. Tải llama.cpp cho Windows có hỗ trợ Qwen4. Tải đủ hai tệp GGUF cùng thư mục `UD-IQ1_S` trên Hugging Face vào ổ SSD và giữ tên gốc. [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) · [Hai tệp mô hình](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ1_S)

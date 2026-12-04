@@ -133,6 +133,26 @@ describe('settings and local intake', () => {
     expect(view.text()).toContain('sh-connect')
     view.unmount()
   })
+  it('keeps a selected Windows folder when generating the pairing command', async () => {
+    query.mockResolvedValue({
+      expiresAt: new Date().toISOString(),
+      windows: 'windows-drive-command',
+      unix: 'unix-command',
+    })
+    const view = mount(AccessForm, { props: { mode: 'device', state: state() }, global })
+    await view.get('input[name=name]').setValue('Laptop')
+    await view.get('input[name=installRoot]').setValue('D:/Công cụ')
+    await view.get('form').trigger('submit')
+    await vi.waitFor(() =>
+      expect(query).toHaveBeenCalledWith(
+        'devices/pair',
+        expect.objectContaining({ installRoot: 'D:/Công cụ' }),
+      ),
+    )
+    expect(view.text()).toContain('windows-drive-command')
+    expect(view.text()).not.toContain('unix-command')
+    view.unmount()
+  })
   it('rejects credentials in public settings and duplicate dynamic keys', () => {
     const fields = {
       secret: false,
