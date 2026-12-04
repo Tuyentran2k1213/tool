@@ -7,12 +7,14 @@ import { automationText as m } from '../../i18n/automation'
 import { request, type Device } from '../../api'
 import SaveForm from '../../settings/SaveForm.vue'
 import { required, read, type FormValues } from '../../settings/model'
+import UiButton from '../../shared/UiButton.vue'
 import UiField from '../../shared/UiField.vue'
 import type { Provider, ProviderConfig } from './model'
 const props = defineProps<{ provider: Provider; config?: ProviderConfig; devices?: Device[] }>()
 const engine = ref(props.config?.engine || 'ollama')
 const deviceId = ref(props.config?.deviceId || '')
 const machine = computed(() => props.devices?.find((d) => d.id === deviceId.value))
+const qwen4Model = 'qwen4:35b-a3b'
 const examples: Record<string, string> = {
   assisted: 'manual',
   codex: 'default',
@@ -86,6 +88,20 @@ async function save(v: FormValues) {
           <option value="assisted">{{ m.assisted }}</option>
         </select></UiField
       >
+      <div v-if="engine === 'ollama' || engine === 'lmstudio'" class="stack">
+        <div>
+          <UiButton @click="setFieldValue('model', qwen4Model)">{{ m.chooseQwen4 }}</UiButton>
+        </div>
+        <template v-if="values.model === qwen4Model">
+          <p class="hint">{{ engine === 'ollama' ? m.qwen4Ollama : m.qwen4Llama }}</p>
+          <a
+            href="https://github.com/Tuyentran2k1213/tool/blob/main/docs/QWEN4.md"
+            target="_blank"
+            rel="noreferrer"
+            >{{ m.qwen4Guide }}</a
+          >
+        </template>
+      </div>
       <p>{{ m.agentSetup }}</p>
       <template v-if="engine === 'hermes'"
         ><p class="hint">{{ m.hermesSetup }}</p>

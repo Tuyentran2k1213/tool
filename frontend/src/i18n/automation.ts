@@ -24,7 +24,12 @@ export const automationText = {
   workerEngine: 'Chế độ worker',
   assisted: 'Có người hỗ trợ · dùng ứng dụng Codex hoặc Claude của bạn',
   ollamaEngine: 'Tự động · Ollama cục bộ',
-  lmstudioEngine: 'Tự động · LM Studio cục bộ',
+  lmstudioEngine: 'Tự động · LM Studio / llama.cpp cục bộ',
+  chooseQwen4: 'Chọn Qwen4-35B-A3B',
+  qwen4Guide: 'Cách tải Qwen4 và chạy trên máy agent',
+  qwen4Ollama: 'Trên máy agent, chạy ollama pull qwen4:35b-a3b. Bản 4-bit của Ollama khoảng 37 GB.',
+  qwen4Llama:
+    'Chạy llama-server ở 127.0.0.1:1234 với tên qwen4:35b-a3b. Có thể chọn bản GGUF nén theo bộ nhớ của máy.',
   hermesEngine: 'Tự động · Hermes Agent',
   hermesSetup:
     'Chạy Hermes Gateway trên máy đã ghép. Đặt API_SERVER_KEY cho gateway và worker trên máy này. Model là tên gateway công bố ở /v1/models, thường là hermes-agent. Mô hình và chi phí do bạn chọn trong Hermes.',

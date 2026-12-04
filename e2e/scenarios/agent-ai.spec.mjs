@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto'
 import { test, expect } from '../fixture.mjs'
 
 for (const [engine, model] of [
+  ['ollama', 'qwen4:35b-a3b'],
+  ['lmstudio', 'qwen4:35b-a3b'],
   ['codex', 'default'],
   ['hermes', 'hermes-agent'],
 ])
@@ -32,6 +34,10 @@ for (const [engine, model] of [
       const dialog = page.getByRole('dialog')
       await dialog.getByLabel('Máy chạy AI', { exact: true }).selectOption(pair.id)
       await dialog.getByLabel('Chế độ worker', { exact: true }).selectOption(engine)
+      if (engine === 'ollama' || engine === 'lmstudio') {
+        await dialog.getByRole('button', { name: 'Chọn Qwen4-35B-A3B' }).click()
+        await expect(dialog.getByRole('link', { name: /Cách tải Qwen4/ })).toBeVisible()
+      }
       await expect(dialog.locator('input[name="model"]')).toHaveValue(model)
       if (engine === 'hermes') await expect(dialog.getByRole('link', { name: /Hermes/ })).toBeVisible()
       await expect(dialog.getByRole('status')).toContainText('Worker đã kết nối')
