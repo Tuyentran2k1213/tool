@@ -12,7 +12,7 @@ Studio gửi tác vụ biên tập tới máy đã ghép. Máy chạy mô hình 
 ## Windows với llama.cpp
 
 1. Tải llama.cpp cho Windows có hỗ trợ Qwen4. Tải đủ hai tệp GGUF cùng thư mục `UD-IQ1_S` trên Hugging Face vào ổ SSD và giữ tên gốc. [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) · [Hai tệp mô hình](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ1_S)
-2. Chạy lệnh dưới đây trong PowerShell, thay đường dẫn bằng vị trí trên máy. Giữ cửa sổ mở trong giờ xử lý bài. Dùng Ctrl+C khi muốn giải phóng bộ nhớ. Lệnh chạy một yêu cầu mỗi lần, ngữ cảnh 8192 token và chỉ lắng nghe trên máy này. Sau 120 giây rảnh, máy chủ cho mô hình ngủ để giải phóng bộ nhớ. Yêu cầu kế tiếp sẽ nạp lại mô hình.
+2. Chạy lệnh dưới đây trong PowerShell, thay đường dẫn bằng vị trí trên máy. Giữ cửa sổ mở trong giờ xử lý bài. Dùng Ctrl+C khi muốn giải phóng bộ nhớ. Mặc định đưa 14 lớp lên GPU, xử lý một yêu cầu mỗi lần, ngữ cảnh 8192 token và chỉ lắng nghe trên máy này. Sau 120 giây rảnh, máy chủ cho mô hình ngủ để giải phóng bộ nhớ. Yêu cầu kế tiếp sẽ nạp lại mô hình.
 
    ```powershell
    .\scripts\start-qwen4.ps1 -LlamaServer 'D:\tools\kenh-qwen4\runtime\llama-server.exe' -ModelPath 'D:\tools\kenh-qwen4\weights\UD-IQ1_S\Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf'
@@ -20,8 +20,12 @@ Studio gửi tác vụ biên tập tới máy đã ghép. Máy chạy mô hình 
 
 3. Vào **Studio → Tự động hóa → Dịch vụ AI → AI trên máy agent đã ghép → Cấu hình**. Chọn máy, chọn **LM Studio / llama.cpp cục bộ** rồi bấm **Chọn Qwen4-35B-A3B**.
 4. Trong thư mục chứa `device.json` của máy đã ghép, chạy `.\kenh-agent.exe ai lmstudio qwen4:35b-a3b`. Lưu cấu hình rồi chọn nhà cung cấp này cho quy trình. Dùng **Chạy ngay** để thử một bản nháp.
-5. Nếu agent báo sai tên mô hình, mở `http://127.0.0.1:1234/v1/models` trên máy agent và kiểm tra tên `qwen4:35b-a3b`. Nếu cổng đang có dịch vụ khác, kiểm tra cấu hình dịch vụ đó trước khi chạy thêm. Khi thiếu bộ nhớ, thử giảm `-ContextSize` cho tác vụ ngắn.
+5. Nếu agent báo sai tên mô hình, mở `http://127.0.0.1:1234/v1/models` trên máy agent và kiểm tra tên `qwen4:35b-a3b`. Nếu cổng đang có dịch vụ khác, kiểm tra cấu hình dịch vụ đó trước khi chạy thêm. Nếu Vulkan báo thiếu VRAM, giảm số lớp trên GPU bằng tham số như `-GpuLayers 8`. Khi thiếu bộ nhớ cho ngữ cảnh, thử giảm `-ContextSize` cho tác vụ ngắn.
 
 ## Máy dùng Ollama
 
 Chạy `ollama pull qwen4:35b-a3b` trên máy agent. Trong Studio, chọn **Ollama cục bộ → Chọn Qwen4-35B-A3B**. Chạy lệnh Studio hiển thị, ví dụ `.\kenh-agent.exe ai ollama qwen4:35b-a3b` trên Windows. Chỉ tải bản của công cụ bạn chọn.
+
+## Kết quả thử trên laptop Windows
+
+Với i7-13650HX, RTX 4060 Laptop 8 GB, RAM 24 GB và bản UD-IQ1_S, agent thật đã nhận tác vụ soạn caption rồi gửi lại tiêu đề và nội dung tiếng Việt vào hàng chờ duyệt trong 42,9 giây. Đây là một mẫu ngắn, 172 token đầu vào và 58 token đầu ra. Cấu hình tự phân bổ lớp lên GPU ban đầu gặp lỗi thiếu VRAM. Cấu hình 14 lớp trong script đã chạy được. Bản nháp có lẫn một từ tiếng Anh nên vẫn nên đọc lại trước khi đăng.
